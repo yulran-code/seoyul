@@ -2,10 +2,10 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>판타지 던전 RPG</title>
+<title>네온 시티 파쿠르 러너</title>
 <style>
   body {
-    background-color: #1a1a2e;
+    background-color: #0d0d15;
     color: #fff;
     font-family: 'Malgun Gothic', sans-serif;
     display: flex;
@@ -15,380 +15,438 @@
     height: 100vh;
     margin: 0;
     user-select: none;
+    overflow: hidden;
   }
-  h1 { margin-bottom: 10px; color: #f8b400; text-shadow: 2px 2px #000; }
-  #game-container {
+  h1 {
+    margin: 0 0 10px 0;
+    color: #00f3ff;
+    text-shadow: 0 0 10px #00f3ff;
+    letter-spacing: 2px;
+  }
+  #game-wrapper {
     position: relative;
-    border: 4px solid #4e4e8a;
+    border: 3px solid #00f3ff;
     border-radius: 8px;
-    box-shadow: 0 0 20px rgba(0,0,0,0.8);
+    box-shadow: 0 0 25px rgba(0, 243, 255, 0.3);
   }
-  canvas { display: block; background-color: #2b2b44; }
-  #status-bar {
-    width: 480px;
-    background: #16213e;
-    padding: 12px;
-    box-sizing: border-box;
-    border-top: 2px solid #4e4e8a;
+  canvas {
+    display: block;
+    background: linear-gradient(180deg, #121226 0%, #1e1e3f 100%);
+  }
+  #ui-bar {
+    position: absolute;
+    top: 15px;
+    left: 20px;
+    right: 20px;
     display: flex;
     justify-content: space-between;
-    font-size: 15px;
+    font-size: 18px;
     font-weight: bold;
+    text-shadow: 2px 2px 4px #000;
+    pointer-events: none;
   }
-  #log-box {
-    width: 480px;
-    height: 70px;
-    background: #0f3460;
-    padding: 10px;
-    box-sizing: border-box;
-    border-radius: 0 0 8px 8px;
-    font-size: 14px;
-    color: #e2e2e2;
-    overflow-y: auto;
-    line-height: 1.4;
-  }
-  /* 이름 입력 시작 모달 */
-  #start-modal {
+  .overlay {
     position: absolute;
     top: 0; left: 0;
     width: 100%; height: 100%;
-    background: rgba(26, 26, 46, 0.95);
+    background: rgba(13, 13, 21, 0.88);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    z-index: 10;
+    text-align: center;
+  }
+  .overlay h2 { font-size: 32px; color: #ff007f; text-shadow: 0 0 10px #ff007f; margin-bottom: 10px; }
+  .controls-info {
+    background: rgba(255, 255, 255, 0.08);
+    padding: 15px 25px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    line-height: 1.8;
+    font-size: 15px;
+  }
+  .key {
+    background: #00f3ff;
+    color: #000;
+    padding: 2px 8px;
     border-radius: 4px;
-  }
-  #start-modal h2 { color: #f8b400; margin-bottom: 15px; }
-  #name-input {
-    padding: 10px 15px;
-    font-size: 16px;
-    border: 2px solid #4e4e8a;
-    border-radius: 6px;
-    background: #16213e;
-    color: white;
-    text-align: center;
-    margin-bottom: 15px;
-    outline: none;
-  }
-  #name-input:focus { border-color: #f8b400; }
-  #start-btn {
-    background: #e94560;
-    color: white;
-    border: none;
-    padding: 12px 24px;
-    border-radius: 6px;
-    font-size: 16px;
     font-weight: bold;
-    cursor: pointer;
   }
-  #start-btn:hover { background: #ff5c77; }
-
-  /* 전투 화면 팝업 */
-  #battle-modal {
-    display: none;
-    position: absolute;
-    top: 50%; left: 50%;
-    transform: translate(-50%, -50%);
-    width: 360px;
-    background: #1a1a2e;
-    border: 3px solid #e94560;
-    border-radius: 10px;
-    padding: 20px;
-    text-align: center;
-    box-shadow: 0 0 30px rgba(0,0,0,0.9);
-  }
-  .monster-emoji { font-size: 64px; margin: 10px 0; }
-  .btn-group button {
-    background: #e94560;
-    color: white;
+  button {
+    background: #ff007f;
+    color: #fff;
     border: none;
-    padding: 10px 16px;
-    margin: 5px;
-    border-radius: 5px;
-    font-size: 14px;
+    padding: 14px 32px;
+    font-size: 18px;
     font-weight: bold;
+    border-radius: 6px;
     cursor: pointer;
+    box-shadow: 0 0 15px rgba(255, 0, 127, 0.6);
+    transition: transform 0.1s;
   }
-  .btn-group button:hover { background: #ff5c77; }
-  .btn-heal { background: #2ecc71 !important; }
-  .btn-heal:hover { background: #48e68b !important; }
-  .btn-run { background: #7f8c8d !important; }
+  button:hover { transform: scale(1.05); background: #ff2a93; }
 </style>
 </head>
 <body>
 
-  <h1 id="game-title">⚔️ 판타지 던전 RPG</h1>
+  <h1>⚡ NEON PARKOUR</h1>
 
-  <div id="game-container">
-    <!-- 시작 화면 (이름 입력) -->
-    <div id="start-modal">
-      <h2>🧙‍♂️ 용사의 이름을 입력하세요</h2>
-      <input type="text" id="name-input" placeholder="이름 입력 (예: 루카)" maxlength="8" />
-      <button id="start-btn" onclick="startGame()">모험 시작하기!</button>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas" width="800" height="450"></canvas>
+    
+    <div id="ui-bar">
+      <span>🏃 거리: <span id="distance">0</span>m</span>
+      <span>🏆 최고 기록: <span id="best-score">0</span>m</span>
     </div>
 
-    <canvas id="gameCanvas" width="480" height="480"></canvas>
-    <div id="status-bar">
-      <span>🧙‍♂️ <span id="player-name">루카</span> (Lv.<span id="lv">1</span>)</span>
-      <span>❤️ HP: <span id="hp">100</span>/<span id="maxHp">100</span></span>
-      <span>⚔️ 공격력: <span id="atk">15</span></span>
-      <span>🧪 포션: <span id="potion">2</span></span>
-    </div>
-    <div id="log-box">이름을 입력하고 모험을 시작하세요!</div>
-
-    <!-- 전투 모달 -->
-    <div id="battle-modal">
-      <h2 id="monster-name" style="margin:0; color:#ff7675;">슬라임 등장!</h2>
-      <div class="monster-emoji" id="monster-emoji">🟢</div>
-      <p>몬스터 HP: <span id="monster-hp">30</span></p>
-      <div class="btn-group">
-        <button onclick="playerAttack()">⚔️ 공격하기</button>
-        <button class="btn-heal" onclick="usePotion()">🧪 포션 (+40 HP)</button>
-        <button class="btn-run" onclick="runAway()">💨 도망치기</button>
+    <!-- 시작 화면 -->
+    <div id="start-screen" class="overlay">
+      <h2>빌딩 숲을 뛰어넘어라!</h2>
+      <div class="controls-info">
+        <div><span class="key">Space</span> 또는 <span class="key">↑</span> : 점프 (공중에서 한 번 더 누르면 <b>2단 점프!</b>)</div>
+        <div><span class="key">↓</span> (꾹 누르기) : 낮은 장애물 피하기 <b>슬라이딩!</b></div>
+        <div>💡 빌딩 옆면에 닿았을 때 점프하면 <b>벽 차기(월 점프)</b> 가능!</div>
       </div>
+      <button onclick="startGame()">달리기 시작!</button>
+    </div>
+
+    <!-- 게임 오버 화면 -->
+    <div id="gameover-screen" class="overlay" style="display: none;">
+      <h2>추락했습니다!</h2>
+      <p style="font-size: 20px; margin-bottom: 20px;">달린 거리: <b id="final-score" style="color:#00f3ff;">0</b>m</p>
+      <button onclick="startGame()">다시 도전하기</button>
     </div>
   </div>
 
 <script>
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
-  const tileSize = 48; // 10x10 맵
 
-  let isGameStarted = false;
+  let gameRunning = false;
+  let score = 0;
+  let bestScore = localStorage.getItem('parkourBest') || 0;
+  document.getElementById('best-score').innerText = bestScore;
 
-  // 맵 구성: 0=길, 1=벽, 2=슬라임, 3=고블린, 4=보물상자(포션), 5=드래곤(보스)
-  let map = [
-    [1,1,1,1,1,1,1,1,1,1],
-    [1,0,0,2,1,0,4,0,0,1],
-    [1,0,1,0,1,0,1,1,0,1],
-    [1,0,1,0,0,0,0,2,0,1],
-    [1,2,1,1,1,0,1,0,1,1],
-    [1,0,0,0,3,0,1,0,0,1],
-    [1,1,1,0,1,1,1,3,0,1],
-    [1,4,0,0,0,2,0,0,1,1],
-    [1,0,1,1,0,1,0,0,5,1],
-    [1,1,1,1,1,1,1,1,1,1]
-  ];
+  let speed = 6;
+  const gravity = 0.65;
 
-  // 주인공 상태
-  let player = {
-    name: "루카",
-    x: 1, y: 1,
-    lv: 1, exp: 0,
-    hp: 100, maxHp: 100,
-    atk: 15, potion: 2
+  // 플레이어 설정
+  const player = {
+    x: 120,
+    y: 200,
+    w: 28,
+    h: 48,
+    normalH: 48,
+    slideH: 24,
+    vy: 0,
+    jumpCount: 0,
+    maxJumps: 2,
+    isSliding: false,
+    onWall: false,
+    trail: []
   };
 
-  let inBattle = false;
-  let currentMonster = null;
+  let platforms = [];
+  let obstacles = [];
+  let particles = [];
 
-  const monsters = {
-    2: { name: "초록 슬라임", emoji: "🟢", hp: 35, atk: 8, exp: 30, isBoss: false },
-    3: { name: "숲속 고블린", emoji: "👺", hp: 65, atk: 14, exp: 60, isBoss: false },
-    5: { name: "어둠의 드래곤", emoji: "🐉", hp: 150, atk: 22, exp: 200, isBoss: true }
-  };
+  // 키 입력 상태
+  const keys = {};
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code === 'ArrowUp') {
+      e.preventDefault();
+      if (!keys[e.code] && gameRunning) jump();
+    }
+    if (e.code === 'ArrowDown') {
+      e.preventDefault();
+      if (gameRunning) startSlide();
+    }
+    keys[e.code] = true;
+  });
 
-  // 엔터키로도 게임 시작 가능
-  document.getElementById('name-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') startGame();
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+    if (e.code === 'ArrowDown') endSlide();
   });
 
   function startGame() {
-    const inputName = document.getElementById('name-input').value.trim();
-    if (inputName !== "") {
-      player.name = inputName;
+    document.getElementById('start-screen').style.display = 'none';
+    document.getElementById('gameover-screen').style.display = 'none';
+    
+    score = 0;
+    speed = 6.5;
+    player.y = 200;
+    player.vy = 0;
+    player.jumpCount = 0;
+    player.trail = [];
+    particles = [];
+    obstacles = [];
+
+    // 초기 발판(빌딩 옥상) 세팅
+    platforms = [
+      { x: 0, y: 340, w: 600, h: 150, color: '#1b1b38' },
+      { x: 680, y: 310, w: 400, h: 180, color: '#222244' }
+    ];
+
+    gameRunning = true;
+    requestAnimationFrame(gameLoop);
+  }
+
+  function jump() {
+    if (player.onWall) {
+      // 벽 점프 (월 점프)
+      player.vy = -13;
+      player.jumpCount = 1;
+      player.onWall = false;
+      createParticles(player.x + player.w, player.y + player.h / 2, '#00f3ff', 10);
+    } else if (player.jumpCount < player.maxJumps) {
+      endSlide();
+      player.vy = player.jumpCount === 0 ? -12.5 : -11.5;
+      player.jumpCount++;
+      createParticles(player.x + player.w / 2, player.y + player.h, '#ff007f', 8);
     }
-    
-    document.getElementById('game-title').innerText = `⚔️ ${player.name}의 판타지 던전`;
-    document.getElementById('player-name').innerText = player.name;
-    document.getElementById('start-modal').style.display = 'none';
-    
-    isGameStarted = true;
-    document.getElementById('log-box').innerHTML = "";
-    log(`방향키(↑↓←→)를 눌러 던전을 탐험하세요! 최종 보스 🐉 드래곤을 물리치면 승리!`);
-    updateUI();
-    drawMap();
   }
 
-  function log(msg) {
-    const logBox = document.getElementById('log-box');
-    logBox.innerHTML = msg + "<br>" + logBox.innerHTML;
+  function startSlide() {
+    if (!player.isSliding) {
+      player.isSliding = true;
+      player.y += (player.normalH - player.slideH);
+      player.h = player.slideH;
+    }
   }
 
-  function updateUI() {
-    document.getElementById('lv').innerText = player.lv;
-    document.getElementById('hp').innerText = player.hp;
-    document.getElementById('maxHp').innerText = player.maxHp;
-    document.getElementById('atk').innerText = player.atk;
-    document.getElementById('potion').innerText = player.potion;
+  function endSlide() {
+    if (player.isSliding) {
+      player.isSliding = false;
+      player.y -= (player.normalH - player.slideH);
+      player.h = player.normalH;
+    }
   }
 
-  function drawMap() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.font = "32px Arial";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+  function createParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: x,
+        y: y,
+        vx: (Math.random() - 0.5) * 6 - 2,
+        vy: (Math.random() - 0.5) * 6,
+        life: 20,
+        color: color
+      });
+    }
+  }
 
-    for (let r = 0; r < 10; r++) {
-      for (let c = 0; c < 10; c++) {
-        let x = c * tileSize;
-        let y = r * tileSize;
+  function spawnPlatform() {
+    const last = platforms[platforms.length - 1];
+    if (last.x + last.w < canvas.width + 200) {
+      const gap = 90 + Math.random() * (speed * 14);
+      const width = 250 + Math.random() * 350;
+      // 이전 빌딩과 높이 차이 조절
+      let newY = last.y + (Math.random() * 140 - 70);
+      newY = Math.max(180, Math.min(370, newY));
 
-        // 바닥 타일
-        ctx.fillStyle = (r + c) % 2 === 0 ? "#2b2b44" : "#32324e";
-        ctx.fillRect(x, y, tileSize, tileSize);
+      const newPlat = {
+        x: last.x + last.w + gap,
+        y: newY,
+        w: width,
+        h: 450 - newY + 50,
+        color: Math.random() > 0.5 ? '#1b1b38' : '#232347'
+      };
+      platforms.push(newPlat);
 
-        let tile = map[r][c];
-        let cx = x + tileSize / 2;
-        let cy = y + tileSize / 2 + 2;
-
-        if (tile === 1) {
-          ctx.fillStyle = "#535c68";
-          ctx.fillRect(x, y, tileSize, tileSize);
-          ctx.fillText("🧱", cx, cy);
-        } else if (tile === 2) {
-          ctx.fillText("🟢", cx, cy);
-        } else if (tile === 3) {
-          ctx.fillText("👺", cx, cy);
-        } else if (tile === 4) {
-          ctx.fillText("🎁", cx, cy);
-        } else if (tile === 5) {
-          ctx.fillText("🐉", cx, cy);
-        }
+      // 발판이 충분히 넓으면 중간에 장애물(레이저 드론 또는 바리케이드) 생성
+      if (width > 340 && Math.random() > 0.35) {
+        const isHighObstacle = Math.random() > 0.5; // true면 슬라이딩으로 피해야 함
+        obstacles.push({
+          x: newPlat.x + width * 0.55,
+          y: isHighObstacle ? newPlat.y - 52 : newPlat.y - 26,
+          w: 26,
+          h: 26,
+          type: isHighObstacle ? 'drone' : 'spike'
+        });
       }
     }
-
-    // 주인공 그리기
-    ctx.fillText("🧙‍♂️", player.x * tileSize + tileSize / 2, player.y * tileSize + tileSize / 2 + 2);
   }
 
-  // 이동 처리
-  window.addEventListener('keydown', (e) => {
-    if (!isGameStarted || inBattle) return;
+  function update() {
+    score += speed * 0.05;
+    speed = Math.min(13, 6.5 + score * 0.003); // 갈수록 빨라짐
+    document.getElementById('distance').innerText = Math.floor(score);
 
-    let nx = player.x;
-    let ny = player.y;
+    // 플레이어 잔상 효과
+    player.trail.push({ x: player.x, y: player.y, w: player.w, h: player.h });
+    if (player.trail.length > 6) player.trail.shift();
 
-    if (e.key === 'ArrowUp') ny--;
-    else if (e.key === 'ArrowDown') ny++;
-    else if (e.key === 'ArrowLeft') nx--;
-    else if (e.key === 'ArrowRight') nx++;
-    else return;
+    // 중력 적용
+    player.vy += gravity;
+    player.y += player.vy;
+    player.onWall = false;
 
-    let target = map[ny][nx];
-    if (target === 1) return; // 벽은 통과 불가
+    // 발판 이동 및 충돌 체크
+    for (let i = platforms.length - 1; i >= 0; i--) {
+      let p = platforms[i];
+      p.x -= speed;
 
-    player.x = nx;
-    player.y = ny;
+      // 1. 발판 윗면 착지 체크
+      if (
+        player.x + player.w > p.x + 4 &&
+        player.x < p.x + p.w - 4 &&
+        player.y + player.h >= p.y &&
+        player.y + player.h - player.vy <= p.y + 12 &&
+        player.vy >= 0
+      ) {
+        player.y = p.y - player.h;
+        player.vy = 0;
+        player.jumpCount = 0;
+      }
+      // 2. 빌딩 왼쪽 벽면에 부딪혔을 때 (벽 타기/월 점프 판정)
+      else if (
+        player.x + player.w >= p.x &&
+        player.x + player.w <= p.x + speed + 6 &&
+        player.y + player.h > p.y + 10 &&
+        player.y < p.y + p.h
+      ) {
+        player.onWall = true;
+        if (player.vy > 2) player.vy = 2; // 벽을 타고 천천히 미끄러짐
+      }
 
-    if (target === 4) {
-      player.potion++;
-      map[ny][nx] = 0;
-      log("🎁 보물상자에서 회복 포션을 발견했습니다!");
-    } else if (target === 2 || target === 3 || target === 5) {
-      startBattle(target, nx, ny);
+      if (p.x + p.w < -100) platforms.splice(i, 1);
     }
 
-    updateUI();
-    drawMap();
-  });
+    spawnPlatform();
 
-  function startBattle(type, mx, my) {
-    inBattle = true;
-    const base = monsters[type];
-    currentMonster = { ...base, x: mx, y: my };
+    // 장애물 이동 및 충돌 체크
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      let obs = obstacles[i];
+      obs.x -= speed;
 
-    document.getElementById('monster-name').innerText = `${currentMonster.name} 등장!`;
-    document.getElementById('monster-emoji').innerText = currentMonster.emoji;
-    document.getElementById('monster-hp').innerText = currentMonster.hp;
-    document.getElementById('battle-modal').style.display = 'block';
-    log(`⚔️ 야생의 ${currentMonster.name}와(과) 마주쳤습니다!`);
-  }
+      // 히트박스 약간 너그럽게 적용
+      if (
+        player.x + player.w - 4 > obs.x + 3 &&
+        player.x + 4 < obs.x + obs.w - 3 &&
+        player.y + player.h - 4 > obs.y + 3 &&
+        player.y + 4 < obs.y + obs.h - 3
+      ) {
+        gameOver();
+        return;
+      }
 
-  function playerAttack() {
-    if (!inBattle) return;
-
-    // 주인공의 공격
-    let dmg = player.atk + Math.floor(Math.random() * 6);
-    currentMonster.hp -= dmg;
-    log(`💥 ${player.name}의 공격! ${currentMonster.name}에게 ${dmg}의 데미지!`);
-
-    if (currentMonster.hp <= 0) {
-      winBattle();
-      return;
+      if (obs.x + obs.w < -50) obstacles.splice(i, 1);
     }
 
-    document.getElementById('monster-hp').innerText = currentMonster.hp;
-    monsterTurn();
-  }
-
-  function usePotion() {
-    if (player.potion <= 0) {
-      log("❌ 남은 포션이 없습니다!");
-      return;
+    // 파티클 업데이트
+    for (let i = particles.length - 1; i >= 0; i--) {
+      let pt = particles[i];
+      pt.x += pt.vx;
+      pt.y += pt.vy;
+      pt.life--;
+      if (pt.life <= 0) particles.splice(i, 1);
     }
-    player.potion--;
-    player.hp = Math.min(player.maxHp, player.hp + 40);
-    log("🧪 포션을 마셔 체력을 40 회복했습니다!");
-    updateUI();
-    monsterTurn();
-  }
 
-  function monsterTurn() {
-    let mDmg = Math.max(1, currentMonster.atk + Math.floor(Math.random() * 5) - 2);
-    player.hp -= mDmg;
-    log(`🩸 ${currentMonster.name}의 반격! ${player.name}가 ${mDmg}의 피해를 입었습니다.`);
-    updateUI();
-
-    if (player.hp <= 0) {
-      alert(`💀 ${player.name}가 쓰러졌습니다... 새로고침(F5)해서 다시 도전하세요!`);
-      location.reload();
+    // 화면 아래로 떨어지면 게임 오버
+    if (player.y > canvas.height) {
+      gameOver();
     }
   }
 
-  function runAway() {
-    if (currentMonster.isBoss) {
-      log("🐉 보스에게서는 도망칠 수 없습니다!");
-      return;
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 배경 네온 그리드 라인
+    ctx.strokeStyle = 'rgba(0, 243, 255, 0.06)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < canvas.width; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
     }
-    inBattle = false;
-    document.getElementById('battle-modal').style.display = 'none';
-    log("💨 무사히 도망쳤습니다!");
+    for (let y = 0; y < canvas.height; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+
+    // 빌딩(발판) 그리기
+    platforms.forEach(p => {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+
+      // 옥상 네온 테두리
+      ctx.fillStyle = '#00f3ff';
+      ctx.fillRect(p.x, p.y, p.w, 4);
+
+      // 빌딩 창문 장식
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      for (let wx = p.x + 15; wx < p.x + p.w - 25; wx += 35) {
+        for (let wy = p.y + 20; wy < canvas.height; wy += 35) {
+          ctx.fillRect(wx, wy, 18, 22);
+        }
+      }
+    });
+
+    // 장애물 그리기
+    obstacles.forEach(obs => {
+      if (obs.type === 'drone') {
+        // 공중 드론 (슬라이딩으로 피해야 함)
+        ctx.fillStyle = '#ff007f';
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = '#ff007f';
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(obs.x + 5, obs.y + 8, 16, 6);
+      } else {
+        // 바닥 가시 장애물 (점프로 피해야 함)
+        ctx.fillStyle = '#ffbe0b';
+        ctx.beginPath();
+        ctx.moveTo(obs.x, obs.y + obs.h);
+        ctx.lineTo(obs.x + obs.w / 2, obs.y);
+        ctx.lineTo(obs.x + obs.w, obs.y + obs.h);
+        ctx.closePath();
+        ctx.fill();
+      }
+    });
+
+    // 플레이어 잔상 그리기
+    player.trail.forEach((t, idx) => {
+      ctx.fillStyle = `rgba(0, 243, 255, ${idx * 0.06})`;
+      ctx.fillRect(t.x, t.y, t.w, t.h);
+    });
+
+    // 플레이어(파쿠르 러너) 그리기
+    ctx.fillStyle = player.onWall ? '#ffbe0b' : '#ffffff';
+    ctx.shadowBlur = 12;
+    ctx.shadowColor = '#00f3ff';
+    ctx.fillRect(player.x, player.y, player.w, player.h);
+    ctx.shadowBlur = 0;
+
+    // 네온 스카프/고글 포인트
+    ctx.fillStyle = '#ff007f';
+    ctx.fillRect(player.x + 14, player.y + 6, 12, 6);
+
+    // 파티클 그리기
+    particles.forEach(pt => {
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(pt.x, pt.y, 4, 4);
+    });
   }
 
-  function winBattle() {
-    inBattle = false;
-    document.getElementById('battle-modal').style.display = 'none';
-    map[currentMonster.y][currentMonster.x] = 0;
-
-    log(`🎉 ${currentMonster.name}을(를) 물리쳤습니다! (경험치 +${currentMonster.exp})`);
-
-    if (currentMonster.isBoss) {
-      drawMap();
-      setTimeout(() => {
-        alert(`🏆 축하합니다! ${player.name}가 어둠의 드래곤을 물리치고 던전을 클리어했습니다!`);
-        location.reload();
-      }, 200);
-      return;
-    }
-
-    player.exp += currentMonster.exp;
-    if (player.exp >= player.lv * 50) {
-      player.lv++;
-      player.exp = 0;
-      player.maxHp += 30;
-      player.hp = player.maxHp;
-      player.atk += 8;
-      log(`✨ 레벨 업! Lv.${player.lv}이 되어 체력이 모두 회복되고 공격력이 올랐습니다!`);
-    }
-
-    updateUI();
-    drawMap();
+  function gameLoop() {
+    if (!gameRunning) return;
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
   }
 
-  drawMap();
+  function gameOver() {
+    gameRunning = false;
+    const finalDist = Math.floor(score);
+    document.getElementById('final-score').innerText = finalDist;
+    
+    if (finalDist > bestScore) {
+      bestScore = finalDist;
+      localStorage.setItem('parkourBest', bestScore);
+      document.getElementById('best-score').innerText = bestScore;
+    }
+    
+    document.getElementById('gameover-screen').style.display = 'flex';
+  }
 </script>
 </body>
 </html>
