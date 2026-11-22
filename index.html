@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>판타지 던전 RPG</title>
+<style>
+  body {
+    background-color: #1a1a2e;
+    color: #fff;
+    font-family: 'Malgun Gothic', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    margin: 0;
+    user-select: none;
+  }
+  h1 { margin-bottom: 10px; color: #f8b400; text-shadow: 2px 2px #000; }
+  #game-container {
+    position: relative;
+    border: 4px solid #4e4e8a;
+    border-radius: 8px;
+    box-shadow: 0 0 20px rgba(0,0,0,0.8);
+  }
+  canvas { display: block; background-color: #2b2b44; }
+  #status-bar {
+    width: 480px;
+    background: #16213e;
+    padding: 12px;
+    box-sizing: border-box;
+    border-top: 2px solid #4e4e8a;
+    display: flex;
+    justify-content: space-between;
+    font-size: 15px;
+    font-weight: bold;
+  }
+  #log-box {
+    width: 480px;
+    height: 70px;
+    background: #0f3460;
+    padding: 10px;
+    box-sizing: border-box;
+    border-radius: 0 0 8px 8px;
+    font-size: 14px;
+    color: #e2e2e2;
+    overflow-y: auto;
+    line-height: 1.4;
+  }
+  /* 이름 입력 시작 모달 */
+  #start-modal {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(26, 26, 46, 0.95);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    border-radius: 4px;
+  }
+  #start-modal h2 { color: #f8b400; margin-bottom: 15px; }
+  #name-input {
+    padding: 10px 15px;
+    font-size: 16px;
+    border: 2px solid #4e4e8a;
+    border-radius: 6px;
+    background: #16213e;
+    color: white;
+    text-align: center;
+    margin-bottom: 15px;
+    outline: none;
+  }
+  #name-input:focus { border-color: #f8b400; }
+  #start-btn {
+    background: #e94560;
+    color: white;
+    border: none;
+    padding: 12px 24px;
+    border-radius: 6px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  #start-btn:hover { background: #ff5c77; }
+
+  /* 전투 화면 팝업 */
+  #battle-modal {
+    display: none;
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 360px;
+    background: #1a1a2e;
+    border: 3px solid #e94560;
+    border-radius: 10px;
+    padding: 20px;
+    text-align: center;
+    box-shadow: 0 0 30px rgba(0,0,0,0.9);
+  }
+  .monster-emoji { font-size: 64px; margin: 10px 0; }
+  .btn-group button {
+    background: #e94560;
+    color: white;
+    border: none;
+    padding: 10px 16px;
+    margin: 5px;
+    border-radius: 5px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .btn-group button:hover { background: #ff5c77; }
+  .btn-heal { background: #2ecc71 !important; }
+  .btn-heal:hover { background: #48e68b !important; }
+  .btn-run { background: #7f8c8d !important; }
+</style>
+</head>
+<body>
+
+  <h1 id="game-title">⚔️ 판타지 던전 RPG</h1>
+
+  <div id="game-container">
+    <!-- 시작 화면 (이름 입력) -->
+    <div id="start-modal">
+      <h2>🧙‍♂️ 용사의 이름을 입력하세요</h2>
+      <input type="text" id="name-input" placeholder="이름 입력 (예: 루카)" maxlength="8" />
+      <button id="start-btn" onclick="startGame()">모험 시작하기!</button>
+    </div>
+
+    <canvas id="gameCanvas" width="480" height="480"></canvas>
+    <div id="status-bar">
+      <span>🧙‍♂️ <span id="player-name">루카</span> (Lv.<span id="lv">1</span>)</span>
+      <span>❤️ HP: <span id="hp">100</span>/<span id="maxHp">100</span></span>
+      <span>⚔️ 공격력: <span id="atk">15</span></span>
+      <span>🧪 포션: <span id="potion">2</span></span>
+    </div>
+    <div id="log-box">이름을 입력하고 모험을 시작하세요!</div>
+
+    <!-- 전투 모달 -->
+    <div id="battle-modal">
+      <h2 id="monster-name" style="margin:0; color:#ff7675;">슬라임 등장!</h2>
+      <div class="monster-emoji" id="monster-emoji">🟢</div>
+      <p>몬스터 HP: <span id="monster-hp">30</span></p>
+      <div class="btn-group">
+        <button onclick="playerAttack()">⚔️ 공격하기</button>
+        <button class="btn-heal" onclick="usePotion()">🧪 포션 (+40 HP)</button>
+        <button class="btn-run" onclick="runAway()">💨 도망치기</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const tileSize = 48; // 10x10 맵
+
+  let isGameStarted = false;
+
+  // 맵 구성: 0=길, 1=벽, 2=슬라임, 3=고블린, 4=보물상자(포션), 5=드래곤(보스)
+  let map = [
+    [1,1,1,1,1,1,1,1,1,1],
+    [1,0,0,2,1,0,4,0,0,1],
+    [1,0,1,0,1,0,1,1,0,1],
+    [1,0,1,0,0,0,0,2,0,1],
+    [1,2,1,1,1,0,1,0,1,1],
+    [1,0,0,0,3,0,1,0,0,1],
+    [1,1,1,0,1,1,1,3,0,1],
+    [1,4,0,0,0,2,0,0,1,1],
+    [1,0,1,1,0,1,0,0,5,1],
+    [1,1,1,1,1,1,1,1,1,1]
+  ];
+
+  // 주인공 상태
+  let player = {
+    name: "루카",
+    x: 1, y: 1,
+    lv: 1, exp: 0,
+    hp: 100, maxHp: 100,
+    atk: 15, potion: 2
+  };
+
+  let inBattle = false;
+  let currentMonster = null;
+
+  const monsters = {
+    2: { name: "초록 슬라임", emoji: "🟢", hp: 35, atk: 8, exp: 30, isBoss: false },
+    3: { name: "숲속 고블린", emoji: "👺", hp: 65, atk: 14, exp: 60, isBoss: false },
+    5: { name: "어둠의 드래곤", emoji: "🐉", hp: 150, atk: 22, exp: 200, isBoss: true }
+  };
+
+  // 엔터키로도 게임 시작 가능
+  document.getElementById('name-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') startGame();
+  });
+
+  function startGame() {
+    const inputName = document.getElementById('name-input').value.trim();
+    if (inputName !== "") {
+      player.name = inputName;
+    }
+    
+    document.getElementById('game-title').innerText = `⚔️ ${player.name}의 판타지 던전`;
+    document.getElementById('player-name').innerText = player.name;
+    document.getElementById('start-modal').style.display = 'none';
+    
+    isGameStarted = true;
+    document.getElementById('log-box').innerHTML = "";
+    log(`방향키(↑↓←→)를 눌러 던전을 탐험하세요! 최종 보스 🐉 드래곤을 물리치면 승리!`);
+    updateUI();
+    drawMap();
+  }
+
+  function log(msg) {
+    const logBox = document.getElementById('log-box');
+    logBox.innerHTML = msg + "<br>" + logBox.innerHTML;
+  }
+
+  function updateUI() {
+    document.getElementById('lv').innerText = player.lv;
+    document.getElementById('hp').innerText = player.hp;
+    document.getElementById('maxHp').innerText = player.maxHp;
+    document.getElementById('atk').innerText = player.atk;
+    document.getElementById('potion').innerText = player.potion;
+  }
+
+  function drawMap() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = "32px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    for (let r = 0; r < 10; r++) {
+      for (let c = 0; c < 10; c++) {
+        let x = c * tileSize;
+        let y = r * tileSize;
+
+        // 바닥 타일
+        ctx.fillStyle = (r + c) % 2 === 0 ? "#2b2b44" : "#32324e";
+        ctx.fillRect(x, y, tileSize, tileSize);
+
+        let tile = map[r][c];
+        let cx = x + tileSize / 2;
+        let cy = y + tileSize / 2 + 2;
+
+        if (tile === 1) {
+          ctx.fillStyle = "#535c68";
+          ctx.fillRect(x, y, tileSize, tileSize);
+          ctx.fillText("🧱", cx, cy);
+        } else if (tile === 2) {
+          ctx.fillText("🟢", cx, cy);
+        } else if (tile === 3) {
+          ctx.fillText("👺", cx, cy);
+        } else if (tile === 4) {
+          ctx.fillText("🎁", cx, cy);
+        } else if (tile === 5) {
+          ctx.fillText("🐉", cx, cy);
+        }
+      }
+    }
+
+    // 주인공 그리기
+    ctx.fillText("🧙‍♂️", player.x * tileSize + tileSize / 2, player.y * tileSize + tileSize / 2 + 2);
+  }
+
+  // 이동 처리
+  window.addEventListener('keydown', (e) => {
+    if (!isGameStarted || inBattle) return;
+
+    let nx = player.x;
+    let ny = player.y;
+
+    if (e.key === 'ArrowUp') ny--;
+    else if (e.key === 'ArrowDown') ny++;
+    else if (e.key === 'ArrowLeft') nx--;
+    else if (e.key === 'ArrowRight') nx++;
+    else return;
+
+    let target = map[ny][nx];
+    if (target === 1) return; // 벽은 통과 불가
+
+    player.x = nx;
+    player.y = ny;
+
+    if (target === 4) {
+      player.potion++;
+      map[ny][nx] = 0;
+      log("🎁 보물상자에서 회복 포션을 발견했습니다!");
+    } else if (target === 2 || target === 3 || target === 5) {
+      startBattle(target, nx, ny);
+    }
+
+    updateUI();
+    drawMap();
+  });
+
+  function startBattle(type, mx, my) {
+    inBattle = true;
+    const base = monsters[type];
+    currentMonster = { ...base, x: mx, y: my };
+
+    document.getElementById('monster-name').innerText = `${currentMonster.name} 등장!`;
+    document.getElementById('monster-emoji').innerText = currentMonster.emoji;
+    document.getElementById('monster-hp').innerText = currentMonster.hp;
+    document.getElementById('battle-modal').style.display = 'block';
+    log(`⚔️ 야생의 ${currentMonster.name}와(과) 마주쳤습니다!`);
+  }
+
+  function playerAttack() {
+    if (!inBattle) return;
+
+    // 주인공의 공격
+    let dmg = player.atk + Math.floor(Math.random() * 6);
+    currentMonster.hp -= dmg;
+    log(`💥 ${player.name}의 공격! ${currentMonster.name}에게 ${dmg}의 데미지!`);
+
+    if (currentMonster.hp <= 0) {
+      winBattle();
+      return;
+    }
+
+    document.getElementById('monster-hp').innerText = currentMonster.hp;
+    monsterTurn();
+  }
+
+  function usePotion() {
+    if (player.potion <= 0) {
+      log("❌ 남은 포션이 없습니다!");
+      return;
+    }
+    player.potion--;
+    player.hp = Math.min(player.maxHp, player.hp + 40);
+    log("🧪 포션을 마셔 체력을 40 회복했습니다!");
+    updateUI();
+    monsterTurn();
+  }
+
+  function monsterTurn() {
+    let mDmg = Math.max(1, currentMonster.atk + Math.floor(Math.random() * 5) - 2);
+    player.hp -= mDmg;
+    log(`🩸 ${currentMonster.name}의 반격! ${player.name}가 ${mDmg}의 피해를 입었습니다.`);
+    updateUI();
+
+    if (player.hp <= 0) {
+      alert(`💀 ${player.name}가 쓰러졌습니다... 새로고침(F5)해서 다시 도전하세요!`);
+      location.reload();
+    }
+  }
+
+  function runAway() {
+    if (currentMonster.isBoss) {
+      log("🐉 보스에게서는 도망칠 수 없습니다!");
+      return;
+    }
+    inBattle = false;
+    document.getElementById('battle-modal').style.display = 'none';
+    log("💨 무사히 도망쳤습니다!");
+  }
+
+  function winBattle() {
+    inBattle = false;
+    document.getElementById('battle-modal').style.display = 'none';
+    map[currentMonster.y][currentMonster.x] = 0;
+
+    log(`🎉 ${currentMonster.name}을(를) 물리쳤습니다! (경험치 +${currentMonster.exp})`);
+
+    if (currentMonster.isBoss) {
+      drawMap();
+      setTimeout(() => {
+        alert(`🏆 축하합니다! ${player.name}가 어둠의 드래곤을 물리치고 던전을 클리어했습니다!`);
+        location.reload();
+      }, 200);
+      return;
+    }
+
+    player.exp += currentMonster.exp;
+    if (player.exp >= player.lv * 50) {
+      player.lv++;
+      player.exp = 0;
+      player.maxHp += 30;
+      player.hp = player.maxHp;
+      player.atk += 8;
+      log(`✨ 레벨 업! Lv.${player.lv}이 되어 체력이 모두 회복되고 공격력이 올랐습니다!`);
+    }
+
+    updateUI();
+    drawMap();
+  }
+
+  drawMap();
+</script>
+</body>
+</html>
