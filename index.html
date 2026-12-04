@@ -804,6 +804,7 @@
     <button class="action-chip" id="chip-build" onclick="openBuildModal()">[B] 건설</button>
     <button class="action-chip" id="chip-dock" onclick="openDockModal()">[F] 선착장</button>
     <button class="action-chip" id="chip-tool" onclick="openToolModal()">[T] 도구 교체</button>
+    <button class="action-chip" id="chip-wind-warp" onclick="warpToMainIslandAltar()">[H] 바람의 귀환</button>
     <button class="action-chip" id="chip-close-basement" onclick="toggleBasementDoor()">[C] 지하실 닫기</button>
     <button class="action-chip" id="chip-recall-raft" onclick="recallRaftToDock()">선착장으로 돌아가기</button>
     <button class="action-chip" id="chip-dex" onclick="openFishDexModal()">[G] 물고기 도감</button>
@@ -819,6 +820,7 @@
       <button class="mob-btn" id="mob-build" onclick="openBuildModal()"><span>건설</span><small>[B]</small></button>
       <button class="mob-btn" id="mob-dock" onclick="openDockModal()"><span>선착장</span><small>[F]</small></button>
       <button class="mob-btn" id="mob-tool" onclick="openToolModal()"><span>도구</span><small>[T]</small></button>
+      <button class="mob-btn" id="mob-wind-warp" onclick="warpToMainIslandAltar()"><span>귀환</span><small>[H]</small></button>
       <button class="mob-btn" id="mob-close-basement" onclick="toggleBasementDoor()"><span>지하실</span><small>닫기[C]</small></button>
       <button class="mob-btn" id="mob-recall-raft" onclick="recallRaftToDock()"><span>뗏목귀환</span><small>선착장</small></button>
       <button class="mob-btn" id="mob-dex" onclick="openFishDexModal()"><span>도감</span><small>[G]</small></button>
@@ -1244,7 +1246,7 @@ const INITIAL_RUINS = [
   {
     id: 'altar',
     name: '무너진 바람의 제단',
-    desc: '북쪽 언덕의 고대 석조 제단. 수리하면 섬에 상쾌한 바람이 붑니다.',
+    desc: '북쪽 언덕의 고대 석조 제단. 수리하면 다른 섬이나 바다 등 어디서든 [H] 버튼으로 본섬에 즉시 워프할 수 있습니다.',
     x: MAIN_ISLAND.x,
     y: MAIN_ISLAND.y - 360,
     cost: { stone: 6, scrap: 4 },
@@ -2892,7 +2894,62 @@ function confirmRepairRuin(ruinId) {
         }
       ]
     });
+  } else if (ruinId === 'altar') {
+    openDialogue([
+      {
+        speaker: G.userId,
+        role: '표류자',
+        color: '#bda5ff',
+        text: '북쪽 언덕의 [바람의 제단]이 복원되며 상쾌한 순풍이 불어오기 시작했어! 이제 다른 섬이나 먼 바다 어디에 있든 [H] 바람의 귀환 버튼으로 본섬에 즉시 워프할 수 있어!'
+      }
+    ]);
   }
+}
+
+function isWindAltarRepaired() {
+  return !!(G && Array.isArray(G.ruins) && G.ruins.some(r => r.id === 'altar' && r.repaired));
+}
+
+function warpToMainIslandAltar() {
+  if (!G || !isWindAltarRepaired()) {
+    showToast('먼저 본섬 북쪽의 [무너진 바람의 제단]을 수리해야 사용할 수 있습니다.');
+    return;
+  }
+  const altar = G.ruins.find(r => r.id === 'altar');
+  const targetX = altar ? altar.x : MAIN_ISLAND.x;
+  const targetY = altar ? (altar.y + 52) : (MAIN_ISLAND.y - 308);
+
+  if (G.location === 'WORLD' && G.phase === 'ISLAND' && !G.raft.boarded && Math.hypot(G.player.x - targetX, G.player.y - targetY) < 70) {
+    showToast('이미 본섬 바람의 제단 앞에 있습니다.');
+    return;
+  }
+
+  closeModals();
+  closeDialogue();
+
+  // 뗏목을 타고 이동 중이었다면 출발 위치에 뗏목을 정박시켜 두고 몸만 본섬으로 워프
+  if (G.location === 'WORLD' && G.phase === 'ISLAND' && G.raft.boarded) {
+    G.raft.boarded = false;
+    G.raft.x = G.player.x;
+    G.raft.y = G.player.y + 12;
+  }
+
+  spawnHitParticles(G.player.x, G.player.y, '#7dd3fc');
+  G.location = 'WORLD';
+  G.phase = 'ISLAND';
+  G.islandFogAlpha = 0;
+  G.player.x = targetX;
+  G.player.y = targetY;
+  camera.x = targetX;
+  camera.y = targetY;
+
+  spawnHitParticles(targetX, targetY, '#7dd3fc');
+  spawnHitParticles(targetX, targetY, '#bae6fd');
+  addFloatingEffect(targetX, targetY - 46, '바람의 제단 순풍 워프 완료!', '#7dd3fc', 14);
+  updateHUD();
+  updateInteractPrompt();
+  saveGameState(true);
+  showToast('바람의 제단의 힘으로 본섬에 즉시 워프했습니다!');
 }
 
 function enterBuilding(b) {
@@ -3534,6 +3591,7 @@ function updateUnlockedUI() {
   const buildUnlocked = !!G.chestOpened && !!G.hasAxe;
   const dockUnlocked = G.buildings.some(b => b.type === 'dock');
   const toolUnlocked = getOwnedTools().length > 0;
+  const windWarpUnlocked = isWindAltarRepaired();
   const nearPlazaWithOpenBasement = G.location === 'WORLD' && G.phase === 'ISLAND' && G.basementBuilt && (G.basementOpen !== false) && Math.hypot(G.player.x - MAIN_ISLAND.x, G.player.y - MAIN_ISLAND.y) < 110;
   const closeBasementUnlocked = nearPlazaWithOpenBasement || G.location === 'BASEMENT';
   const recallUnlocked = dockUnlocked && G.phase === 'ISLAND' && !G.raft.boarded && !G.raftDockedAtPier;
@@ -3543,6 +3601,7 @@ function updateUnlockedUI() {
   document.getElementById('chip-build').classList.toggle('unlocked', buildUnlocked);
   document.getElementById('chip-dock').classList.toggle('unlocked', dockUnlocked);
   document.getElementById('chip-tool').classList.toggle('unlocked', toolUnlocked);
+  document.getElementById('chip-wind-warp').classList.toggle('unlocked', windWarpUnlocked);
   document.getElementById('chip-close-basement').classList.toggle('unlocked', closeBasementUnlocked);
   document.getElementById('chip-recall-raft').classList.toggle('unlocked', recallUnlocked);
   document.getElementById('chip-dex').classList.toggle('unlocked', dexUnlocked);
@@ -3551,6 +3610,7 @@ function updateUnlockedUI() {
   document.getElementById('mob-build').classList.toggle('unlocked', buildUnlocked);
   document.getElementById('mob-dock').classList.toggle('unlocked', dockUnlocked);
   document.getElementById('mob-tool').classList.toggle('unlocked', toolUnlocked);
+  document.getElementById('mob-wind-warp').classList.toggle('unlocked', windWarpUnlocked);
   document.getElementById('mob-close-basement').classList.toggle('unlocked', closeBasementUnlocked);
   document.getElementById('mob-recall-raft').classList.toggle('unlocked', recallUnlocked);
   document.getElementById('mob-dex').classList.toggle('unlocked', dexUnlocked);
@@ -3568,7 +3628,7 @@ function updateUnlockedUI() {
     }
   }
 
-  const anyBottom = mapUnlocked || buildUnlocked || dockUnlocked || toolUnlocked || closeBasementUnlocked || recallUnlocked || dexUnlocked;
+  const anyBottom = mapUnlocked || buildUnlocked || dockUnlocked || toolUnlocked || windWarpUnlocked || closeBasementUnlocked || recallUnlocked || dexUnlocked;
   document.getElementById('bottom-bar').style.display = (anyBottom && deviceMode === 'PC') ? 'flex' : 'none';
 }
 
@@ -6182,6 +6242,8 @@ window.addEventListener('keydown', (e) => {
     triggerInteract();
   } else if (e.code === 'KeyT') {
     if (G && getOwnedTools().length > 0) cycleEquippedTool();
+  } else if (e.code === 'KeyH') {
+    if (G && isWindAltarRepaired()) warpToMainIslandAltar();
   } else if (e.code === 'KeyC') {
     if (G && G.basementBuilt) toggleBasementDoor();
   } else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') {
