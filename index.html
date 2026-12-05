@@ -892,6 +892,17 @@
     </div>
   </div>
 
+  <!-- 오두막 요리 화덕 모달 -->
+  <div class="modal-backdrop" id="cooking-modal">
+    <div class="modal-card" style="width: min(620px, 95vw);">
+      <div class="modal-head">
+        <h2>오두막 요리 화덕: 집밥 요리하기</h2>
+        <button class="close-btn" onclick="closeModals()">닫기 [ESC]</button>
+      </div>
+      <div id="cooking-list" class="grid-list"></div>
+    </div>
+  </div>
+
   <!-- 제도사 책상: 무기 및 도구 제작 모달 -->
   <div class="modal-backdrop" id="desk-modal">
     <div class="modal-card">
@@ -1336,7 +1347,40 @@ const CABIN_FURNITURE_DEFS = [
   { type: 'bed', name: '포근한 나무 침대', desc: '휴식하여 활력을 되찾을 수 있습니다.', cost: { timber: 4, log: 2 }, x: 185, y: 185 },
   { type: 'bookshelf', name: '참나무 책장', desc: '항해 일지와 군도 백과사전이 꽂힌 책장입니다.', cost: { timber: 5, log: 2 }, x: 350, y: 155 },
   { type: 'desk', name: '제도사 책상', desc: '지도를 펼치고 무기나 도구(삽, 낚싯대 등)를 제작할 수 있는 원목 책상입니다.', cost: { timber: 4, scrap: 2 }, x: 515, y: 175 },
+  { type: 'stove', name: '오두막 요리 화덕', desc: '사과와 잡은 생선으로 따뜻한 집밥 요리를 만들어 사과(식량)와 활력을 얻습니다.', cost: { stone: 5, timber: 4, log: 2 }, x: 185, y: 315 },
   { type: 'storage', name: '참나무 보관 상자', desc: '여분의 자원을 안전하게 보관하고 꺼낼 수 있습니다.', cost: { timber: 4, scrap: 2 }, x: 535, y: 315 }
+];
+
+// 오두막 요리 화덕 레시피 목록
+const KITCHEN_RECIPES = [
+  {
+    id: 'apple_pie',
+    name: '시골 사과 파이',
+    desc: '바삭하게 구운 달콤한 사과 파이입니다. 사과를 풍성하게 채워주고 75초간 활력 부스트를 부여합니다.',
+    cost: { food: 2, timber: 1 },
+    rewardFood: 5,
+    boostSec: 75,
+    color: '#fbbf24'
+  },
+  {
+    id: 'herb_apple_stew',
+    name: '허브 사과 스튜',
+    desc: '향긋한 허브와 사과를 푹 끓인 영양 스튜입니다. 사과를 크게 늘리고 90초간 활력을 채워줍니다.',
+    cost: { food: 2, log: 1 },
+    rewardFood: 6,
+    boostSec: 90,
+    color: '#fb923c'
+  },
+  {
+    id: 'fish_apple_gratin',
+    name: '생선 사과 그라탱',
+    desc: '잡은 물고기 1마리와 사과를 함께 오븐 화덕에 구운 특선 요리입니다.',
+    requiresAnyFish: true,
+    cost: { food: 1, timber: 1 },
+    rewardFood: 7,
+    boostSec: 100,
+    color: '#38bdf8'
+  }
 ];
 
 // 오두막 책상에서 제작 가능한 무기 및 도구
@@ -1749,6 +1793,9 @@ function createDefaultState(userId) {
     basementOpen: true,
     basementAnim: 0,
     basementRelicClaimedAt: 0,
+    raftDockQuestCompleted: false,
+    completedQuests: {},
+    villagerGiftClaimed: {},
     skin: 'default',
     unlockedSkins: ['default'],
     nodes: [],
@@ -1869,6 +1916,9 @@ function handleLogin() {
     if (typeof G.basementBuilt !== 'boolean') G.basementBuilt = false;
     if (typeof G.basementOpen !== 'boolean') G.basementOpen = true;
     if (typeof G.basementAnim !== 'number') G.basementAnim = (G.basementBuilt && G.basementOpen) ? 1 : 0;
+    if (typeof G.raftDockQuestCompleted !== 'boolean') G.raftDockQuestCompleted = !!G.raftDockedAtPier;
+    if (!G.completedQuests || typeof G.completedQuests !== 'object') G.completedQuests = {};
+    if (!G.villagerGiftClaimed || typeof G.villagerGiftClaimed !== 'object') G.villagerGiftClaimed = {};
     if (!G.skin) G.skin = 'default';
     if (!Array.isArray(G.unlockedSkins)) G.unlockedSkins = ['default'];
     const existingDock = G.buildings.find(b => b.type === 'dock');
@@ -2354,6 +2404,13 @@ function triggerInteract() {
     }
 
     if (G.location === 'CABIN') {
+      // 오두막 요리 화덕에서 요리하기
+      const stove = G.cabinFurniture.find(f => f.type === 'stove');
+      if (stove && Math.hypot(ip.x - stove.x, ip.y - stove.y) < 95) {
+        openCookingModal();
+        return;
+      }
+
       // 침대 휴식 (사과 1개 소모 시 깊은 수면 회복 및 자원 보너스, 없으면 가벼운 휴식)
       const bed = G.cabinFurniture.find(f => f.type === 'bed');
       if (bed && Math.hypot(ip.x - bed.x, ip.y - bed.y) < 95) {
@@ -2375,19 +2432,38 @@ function triggerInteract() {
         saveGameState(true);
         return;
       }
-      // 제도사 책상에서 무기·도구 제작
+
+      // 제도사 책상에서 무기 및 도구 제작
       const desk = G.cabinFurniture.find(f => f.type === 'desk');
       if (desk && Math.hypot(ip.x - desk.x, ip.y - desk.y) < 95) {
         openDeskModal();
         return;
       }
+
       openCabinModal();
       return;
     }
 
-    // 직업 건물 내부 주민 대화 및 보너스 수령
+    // 직업 건물 내부 주민 대화 및 보너스 수령 (주민당 최초 1회만 지급)
     const vDef = VILLAGER_DEFS.find(v => v.buildingType === G.location);
     if (vDef) {
+      if (!G.villagerGiftClaimed || typeof G.villagerGiftClaimed !== 'object') {
+        G.villagerGiftClaimed = {};
+      }
+      if (G.villagerGiftClaimed[vDef.id]) {
+        openDialogue([
+          {
+            speaker: vDef.name,
+            role: vDef.role,
+            color: vDef.color,
+            eyeColor: vDef.eyeColor,
+            text: vDef.speech.wander
+          }
+        ]);
+        return;
+      }
+
+      G.villagerGiftClaimed[vDef.id] = true;
       const bonusStr = Object.entries(vDef.bonus).map(([k, v]) => `${resKoreanName(k)} +${v}`).join(', ');
       Object.entries(vDef.bonus).forEach(([k, v]) => { G.res[k] += v; });
       updateHUD();
@@ -3472,6 +3548,8 @@ function dockRaftAtEastPier(dock) {
   const mooring = getDockMooringPos(dock);
   G.raft.boarded = false;
   G.raftDockedAtPier = true;
+  G.raftDockQuestCompleted = true;
+  markQuestCompleted('raft_dock');
   G.raft.x = mooring.x;
   G.raft.y = mooring.y;
   G.player.x = dock.x - 12;
@@ -4081,11 +4159,11 @@ function openCabinModal() {
     const inBox = G.storageBox[k] || 0;
     cards.push(`
       <div class="item-card">
-        <h4>보관 상자: ${resKoreanName(k)}</h4>
-        <p>가방 보유: <b>${inBag}</b>개 &nbsp;|&nbsp; 상자 보관: <b style="color:#7dd3fc;">${inBox}</b>개</p>
+        <h4>[보관 상자] ${resKoreanName(k)} (가방 ${inBag} / 상자 ${inBox})</h4>
+        <p>${hasStorage ? '여분의 자원을 보관 상자에 넣고 꺼낼 수 있습니다.' : '먼저 [참나무 보관 상자] 가구를 배치하세요.'}</p>
         <div style="display:flex; gap:6px;">
-          <button class="primary-btn" style="flex:1;" ${(!hasStorage || inBag <= 0) ? 'disabled' : ''} onclick="depositStorage('${k}')">1개 보관</button>
-          <button class="primary-btn" style="flex:1;" ${(!hasStorage || inBox <= 0) ? 'disabled' : ''} onclick="withdrawStorage('${k}')">1개 꺼내기</button>
+          <button class="primary-btn" style="flex:1;" ${(!hasStorage || inBag <= 0) ? 'disabled' : ''} onclick="moveStorageItem('${k}', 'toBox')">넣기 (+1)</button>
+          <button class="close-btn" style="flex:1;" ${(!hasStorage || inBox <= 0) ? 'disabled' : ''} onclick="moveStorageItem('${k}', 'toBag')">꺼내기 (+1)</button>
         </div>
       </div>
     `);
@@ -4099,88 +4177,200 @@ function craftCabinFurniture(type) {
   const def = CABIN_FURNITURE_DEFS.find(f => f.type === type);
   if (!def || G.cabinFurniture.some(f => f.type === type) || !canAfford(def.cost)) return;
   payCost(def.cost);
-  G.cabinFurniture.push({ type: def.type, x: def.x, y: def.y });
+  G.cabinFurniture.push({ type: def.type, name: def.name, x: def.x, y: def.y });
   updateHUD();
   saveGameState(true);
   openCabinModal();
-  showToast(`[${def.name}]을(를) 오두막에 배치했습니다!`);
+  showToast(`[${def.name}] 가구를 오두막에 배치했습니다!`);
 }
 
-function depositStorage(key) {
-  if (!G.cabinFurniture.some(f => f.type === 'storage') || (G.res[key] || 0) <= 0) return;
-  G.res[key] -= 1;
-  G.storageBox[key] = (G.storageBox[key] || 0) + 1;
-  updateHUD();
-  saveGameState(true);
-  openCabinModal();
+function getTotalCaughtFishCount() {
+  if (!G || !G.fishInventory) return 0;
+  return Object.values(G.fishInventory).reduce((sum, n) => sum + (n || 0), 0);
 }
 
-function withdrawStorage(key) {
-  if (!G.cabinFurniture.some(f => f.type === 'storage') || (G.storageBox[key] || 0) <= 0) return;
-  G.storageBox[key] -= 1;
-  G.res[key] = (G.res[key] || 0) + 1;
+function consumeOneCaughtFish() {
+  if (!G || !G.fishInventory) return false;
+  for (const f of FISH_CATALOG) {
+    if ((G.fishInventory[f.id] || 0) > 0) {
+      G.fishInventory[f.id] -= 1;
+      return true;
+    }
+  }
+  return false;
+}
+
+function canAffordRecipe(recipe) {
+  if (!canAfford(recipe.cost)) return false;
+  if (recipe.requiresAnyFish && getTotalCaughtFishCount() < 1) return false;
+  return true;
+}
+
+function openCookingModal() {
+  closeModals();
+  const listEl = document.getElementById('cooking-list');
+  if (!listEl) return;
+  const totalFish = getTotalCaughtFishCount();
+
+  listEl.innerHTML = KITCHEN_RECIPES.map(r => {
+    const ok = canAffordRecipe(r);
+    const baseCost = Object.entries(r.cost).map(([k, v]) => `${resKoreanName(k)} ${v}`).join(', ');
+    const costStr = r.requiresAnyFish ? `${baseCost}, 잡은 생선 1마리` : baseCost;
+    return `
+      <div class="item-card" style="border-color:${r.color};">
+        <h4>${r.name}</h4>
+        <p>${r.desc}</p>
+        <div class="cost-line">재료: ${costStr} (보유 생선: ${totalFish}마리)</div>
+        <div style="font-size:12px; color:#86efac; font-weight:700;">완성 효과: 사과 +${r.rewardFood}, 활력 +${r.boostSec}초</div>
+        <button class="primary-btn" ${ok ? '' : 'disabled'} onclick="cookKitchenRecipe('${r.id}')">요리 만들기</button>
+      </div>
+    `;
+  }).join('');
+
+  document.getElementById('cooking-modal').style.display = 'flex';
+}
+
+function cookKitchenRecipe(recipeId) {
+  const recipe = KITCHEN_RECIPES.find(r => r.id === recipeId);
+  if (!recipe || !canAffordRecipe(recipe)) return;
+
+  payCost(recipe.cost);
+  if (recipe.requiresAnyFish && !consumeOneCaughtFish()) return;
+
+  G.res.food = (G.res.food || 0) + recipe.rewardFood;
+  G.appleBoostUntil = Math.max(Date.now(), G.appleBoostUntil || 0) + recipe.boostSec * 1000;
+
+  const stove = G.cabinFurniture.find(f => f.type === 'stove');
+  if (stove) {
+    spawnHitParticles(stove.x, stove.y - 10, recipe.color);
+    addFloatingEffect(stove.x, stove.y - 36, `${recipe.name} 완성! (사과 +${recipe.rewardFood})`, '#fde047', 13.5);
+  }
+
   updateHUD();
   saveGameState(true);
-  openCabinModal();
+  openCookingModal();
+  showToast(`[${recipe.name}]을(를) 요리해 먹었습니다! (사과 +${recipe.rewardFood}, 활력 +${recipe.boostSec}초)`);
+}
+
+function markQuestCompleted(questKey) {
+  if (!G) return;
+  if (!G.completedQuests || typeof G.completedQuests !== 'object') {
+    G.completedQuests = {};
+  }
+  G.completedQuests[questKey] = true;
+  saveGameState(true);
+}
+
+function isQuestCompleted(questKey) {
+  if (!G) return false;
+  if (G.completedQuests && G.completedQuests[questKey] === true) return true;
+  if (questKey === 'sea_landing') return !!(G.phase === 'ISLAND' && G.raft.tiles.length >= 6);
+  if (questKey === 'treasure_hunt') return !!(G.noteFound && G.chestOpened);
+  if (questKey === 'ruins_repair') return G.ruins.every(r => r.repaired);
+  if (questKey === 'basic_buildings') return G.buildings.length >= 3;
+  if (questKey === 'raft_dock') return !!(G.raftDockQuestCompleted || G.raftDockedAtPier);
+  if (questKey === 'villager_recruit') return G.recruitedVillagers.length >= 4;
+  if (questKey === 'sea_bridges') return G.bridges.length >= 4;
+  if (questKey === 'basement_unlock') return !!G.basementBuilt;
+  return false;
+}
+
+function syncCompletedQuests() {
+  if (!G) return;
+  if (!G.completedQuests || typeof G.completedQuests !== 'object') {
+    G.completedQuests = {};
+  }
+  if (G.phase === 'ISLAND' && G.raft.tiles.length >= 6) G.completedQuests.sea_landing = true;
+  if (G.noteFound && G.chestOpened) G.completedQuests.treasure_hunt = true;
+  if (G.ruins.every(r => r.repaired)) G.completedQuests.ruins_repair = true;
+  if (G.buildings.length >= 3) G.completedQuests.basic_buildings = true;
+  if (G.raftDockQuestCompleted || G.raftDockedAtPier) {
+    G.raftDockQuestCompleted = true;
+    G.completedQuests.raft_dock = true;
+  }
+  if (G.recruitedVillagers.length >= 4) G.completedQuests.villager_recruit = true;
+  if (G.bridges.length >= 4) G.completedQuests.sea_bridges = true;
+  if (G.basementBuilt) G.completedQuests.basement_unlock = true;
 }
 
 function openQuestModal() {
   closeModals();
+  syncCompletedQuests();
   const listEl = document.getElementById('quest-modal-list');
   const planks = G.raft.tiles.length;
   const repairedCount = G.ruins.filter(r => r.repaired).length;
   const dockBuilt = G.buildings.some(b => b.type === 'dock');
+  const seaDone = isQuestCompleted('sea_landing');
+  const treasureDone = isQuestCompleted('treasure_hunt');
+  const ruinsDone = isQuestCompleted('ruins_repair');
+  const basicBuildDone = isQuestCompleted('basic_buildings');
+  const dockQuestDone = isQuestCompleted('raft_dock');
+  const recruitDone = isQuestCompleted('villager_recruit');
+  const bridgeDone = isQuestCompleted('sea_bridges');
+
   const items = [
     {
       unlocked: true,
-      done: planks >= 6 && G.phase === 'ISLAND',
+      done: seaDone,
       title: '1. 뗏목 판자 모으기 & 무인도 상륙',
-      desc: `통나무(3개=판자 1칸)나 나무 판자를 주워 뗏목 6칸을 완성하고 무인도에 상륙하세요. (현재 판자 ${planks}/6칸)`
+      desc: seaDone
+        ? '뗏목 6칸을 완성하고 무인도에 상륙했습니다! (완료)'
+        : `통나무(3개=판자 1칸)나 나무 판자를 주워 뗏목 6칸을 완성하고 무인도에 상륙하세요. (현재 판자 ${planks}/6칸)`
     },
     {
-      unlocked: G.phase === 'ISLAND',
-      done: G.noteFound && G.chestOpened,
+      unlocked: G.phase === 'ISLAND' || seaDone,
+      done: treasureDone,
       title: '2. 봉인된 쪽지 해독 & 보물상자 개봉',
-      desc: `쪽지를 찾아 [M] 지도를 해금하고, 지도의 붉은 X 위치 보물상자에서 개척자의 벌목 도끼를 얻으세요. (${G.noteFound ? '쪽지 완료' : '쪽지 미발견'} / ${G.chestOpened ? '상자 완료' : '상자 미개봉'})`
+      desc: treasureDone
+        ? '봉인된 쪽지를 조사하고 보물상자에서 벌목 도끼를 획득했습니다! (완료)'
+        : `쪽지를 찾아 [M] 지도를 해금하고, 지도의 붉은 X 위치 보물상자에서 개척자의 벌목 도끼를 얻으세요. (${G.noteFound ? '쪽지 완료' : '쪽지 미발견'} / ${G.chestOpened ? '상자 완료' : '상자 미개봉'})`
     },
     {
-      unlocked: G.noteFound,
-      done: repairedCount === G.ruins.length,
+      unlocked: G.noteFound || treasureDone,
+      done: ruinsDone,
       title: '3. 망가진 섬의 파손 유적 4곳 수리하기',
-      desc: `광장 분수대, 서쪽 방파제, 바람의 제단, 남쪽 정원 앞에서 [E]를 눌러 수리하세요. (${repairedCount}/4 수리 완료)`
+      desc: ruinsDone
+        ? '섬의 4곳 유적을 모두 수리했습니다! (완료)'
+        : `광장 분수대, 서쪽 방파제, 바람의 제단, 남쪽 정원 앞에서 [E]를 눌러 수리하세요. (${repairedCount}/4 수리 완료)`
     },
     {
-      unlocked: G.chestOpened,
-      done: G.buildings.length >= 3,
+      unlocked: G.chestOpened || treasureDone,
+      done: basicBuildDone,
       title: '4. 기본 정착지 건물 건설 (모닥불, 작은 오두막, 동쪽 해안 선착장)',
-      desc: `[B] 건설 메뉴에서 오두막(내부 가구·보관 상자)과 동쪽 해안 선착장을 건설하세요. (현재 총 건설 ${G.buildings.length}채)`
+      desc: basicBuildDone
+        ? '기본 정착지 건물을 건설했습니다! (완료)'
+        : `[B] 건설 메뉴에서 오두막(내부 가구·보관 상자)과 동쪽 해안 선착장을 건설하세요. (현재 총 건설 ${G.buildings.length}채)`
     },
     {
-      unlocked: dockBuilt,
-      done: dockBuilt && G.raftDockedAtPier,
+      unlocked: dockBuilt || dockQuestDone,
+      done: dockQuestDone,
       title: '5. 뗏목을 동쪽 해안 선착장으로 이동시켜 정박하기',
-      desc: dockBuilt
-        ? (G.raftDockedAtPier ? '서쪽 해변의 뗏목을 동쪽 선착장으로 무사히 이동시켜 정박했습니다!' : '서쪽 해변의 뗏목에 올라탄 뒤 동쪽 해안 선착장 옆으로 항해해 [E]로 정박하세요!')
-        : '먼저 동쪽 해안에 해안 선착장을 건설하세요.'
+      desc: dockQuestDone
+        ? '서쪽 해변의 뗏목을 동쪽 선착장으로 무사히 이동시켜 정박했습니다! (완료)'
+        : '서쪽 해변의 뗏목에 올라탄 뒤 동쪽 해안 선착장 옆으로 항해해 [E]로 정박하세요!'
     },
     {
-      unlocked: G.chestOpened,
-      done: G.recruitedVillagers.length >= 4,
+      unlocked: G.chestOpened || treasureDone,
+      done: recruitDone,
       title: '6. 먼 바다 4개의 숨겨진 섬 탐험 & 주민 영입',
-      desc: `동·서·남·북 바다의 4개 섬을 찾아 주민과 대화하고 본섬으로 영입하세요. (영입 ${G.recruitedVillagers.length}/4명)`
+      desc: recruitDone
+        ? '4개 외곽 섬의 주민을 모두 영입했습니다! (완료)'
+        : `동·서·남·북 바다의 4개 섬을 찾아 주민과 대화하고 본섬으로 영입하세요. (영입 ${G.recruitedVillagers.length}/4명)`
     },
     {
-      unlocked: dockBuilt && (G.discoveredIslands.length > 0 || G.bridges.length > 0),
-      done: G.bridges.length >= 4,
+      unlocked: dockBuilt || bridgeDone,
+      done: bridgeDone,
       title: '7. 모든 외곽 섬 해상 나무 다리 연결',
-      desc: `선착장 [F]에서 발견한 섬들과 본섬을 나무 다리로 연결해 걸어서 왕복하세요. (다리 연결 ${G.bridges.length}/4개)`
+      desc: bridgeDone
+        ? '모든 외곽 섬을 해상 나무 다리로 연결했습니다! (완료)'
+        : `선착장 [F]에서 발견한 섬들과 본섬을 나무 다리로 연결해 걸어서 왕복하세요. (다리 연결 ${G.bridges.length}/4개)`
     }
   ];
 
   const visibleItems = items.filter(it => it.done || it.unlocked);
   listEl.innerHTML = visibleItems.map(it => `
     <div class="item-card" style="border-color:${it.done ? '#4ade80' : 'rgba(148,163,184,0.3)'};">
-      <h4>${it.done ? '[완료]' : '[진행 중]'} ${it.title}</h4>
+      <h4>${it.done ? '[완료됨 · 재진행 없음]' : '[진행 중]'} ${it.title}</h4>
       <p>${it.desc}</p>
     </div>
   `).join('');
@@ -4280,6 +4470,7 @@ function updateUnlockedUI() {
 
 function updateHUD() {
   if (!G) return;
+  syncCompletedQuests();
   document.getElementById('res-plank').textContent = `${G.raft.tiles.length}/6`;
   document.getElementById('res-log').textContent = G.res.log;
   document.getElementById('res-timber').textContent = G.res.timber;
@@ -4306,22 +4497,27 @@ function updateHUD() {
   const subEl = document.getElementById('sub-quests');
   const repairedCount = G.ruins.filter(r => r.repaired).length;
   const dockBuilt = G.buildings.some(b => b.type === 'dock');
+  const seaDone = isQuestCompleted('sea_landing');
+  const treasureDone = isQuestCompleted('treasure_hunt');
+  const ruinsDone = isQuestCompleted('ruins_repair');
+  const basicBuildDone = isQuestCompleted('basic_buildings');
+  const dockQuestDone = isQuestCompleted('raft_dock');
 
-  if (G.phase === 'SEA') {
+  if (!seaDone && G.phase === 'SEA') {
     qHead.textContent = '1단계: 망망대해 표류';
     qDesc.textContent = G.raft.tiles.length < 6
       ? '해류를 헤치며 통나무(3개=판자 1칸)나 나무 판자를 주워 뗏목 판자 6칸을 완성하세요.'
       : '판자 6칸 완성! 동쪽(오른쪽) 안개 너머로 나타난 무인도 해변에 상륙하세요!';
     subEl.innerHTML = `<div>• 뗏목 판자 확장: ${G.raft.tiles.length} / 6칸</div>`;
-  } else if (!G.noteFound) {
+  } else if (!G.noteFound && !treasureDone) {
     qHead.textContent = '2단계: 무인도 첫 조사';
     qDesc.textContent = '중앙 광장 동남쪽 산책로 부근에 떨어진 [봉인된 쪽지]에 다가가 [E]로 조사하세요.';
     subEl.innerHTML = `<div>• 파손 유적 복원: ${repairedCount} / 4곳</div>`;
-  } else if (!G.chestOpened) {
+  } else if (!G.chestOpened && !treasureDone) {
     qHead.textContent = '3단계: 보물상자 탐색';
     qDesc.textContent = '[M] 지도에 표시된 붉은 X 위치로 이동해 보물상자에서 벌목 도끼를 획득하세요.';
     subEl.innerHTML = `<div>• 파손 유적 복원: ${repairedCount} / 4곳</div>`;
-  } else if (dockBuilt && !G.raftDockedAtPier) {
+  } else if (dockBuilt && !dockQuestDone) {
     qHead.textContent = '특별 퀘스트: 뗏목 선착장 이동';
     qDesc.textContent = '서쪽 해변의 뗏목에 올라탄 뒤 동쪽 해안 선착장으로 이동해 [E]로 정박시키세요!';
     subEl.innerHTML = `
@@ -4332,8 +4528,8 @@ function updateHUD() {
     qHead.textContent = '4단계: 섬 복원 & 군도 개척';
     qDesc.textContent = '유적 4곳을 수리하고, 오두막·선착장 및 숨겨진 4개 섬의 주민들과 직업 건물을 완성하세요.';
     subEl.innerHTML = `
-      <div>• 파손 유적 수리: ${repairedCount} / 4곳</div>
-      <div>• 주민 영입: ${G.recruitedVillagers.length} / 4명 &nbsp;|&nbsp; 완공 건물: ${G.buildings.length} / 7채</div>
+      <div>• 파손 유적 수리: ${repairedCount} / 4곳 (${ruinsDone ? '완료됨' : '진행중'})</div>
+      <div>• 주민 영입: ${G.recruitedVillagers.length} / 4명 &nbsp;|&nbsp; 완공 건물: ${G.buildings.length} / 7채 (${basicBuildDone ? '완료됨' : '건설중'})</div>
     `;
   } else {
     qHead.textContent = G.basementBuilt ? '최종장: 군도 왕국 & 지하 성소' : '최종장: 광장 비밀 지하실 개방';
@@ -4715,6 +4911,12 @@ function updateInteractPrompt() {
       return;
     }
     if (G.location === 'CABIN') {
+      const stove = G.cabinFurniture.find(f => f.type === 'stove');
+      if (stove && Math.hypot(ip.x - stove.x, ip.y - stove.y) < 95) {
+        promptEl.textContent = '[E] 오두막 요리 화덕에서 요리하기';
+        promptEl.style.display = 'block';
+        return;
+      }
       const bed = G.cabinFurniture.find(f => f.type === 'bed');
       if (bed && Math.hypot(ip.x - bed.x, ip.y - bed.y) < 95) {
         promptEl.textContent = '[E] 포근한 침대에서 휴식하기';
@@ -4733,7 +4935,10 @@ function updateInteractPrompt() {
     }
     const vDef = VILLAGER_DEFS.find(v => v.buildingType === G.location);
     if (vDef) {
-      promptEl.textContent = `[E] ${vDef.name}와 대화 및 작업 보너스 받기`;
+      const alreadyClaimed = !!(G.villagerGiftClaimed && G.villagerGiftClaimed[vDef.id]);
+      promptEl.textContent = alreadyClaimed
+        ? `[E] ${vDef.name}와 대화하기`
+        : `[E] ${vDef.name}와 대화 및 작업 보너스 받기`;
       promptEl.style.display = 'block';
       return;
     }
@@ -6899,6 +7104,22 @@ function drawBuildingInterior() {
         ctx.font = 'bold 11px Noto Sans KR';
         ctx.textAlign = 'center';
         ctx.fillText('무기·도구 제작 [E]', 0, -30);
+      } else if (f.type === 'stove') {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath(); ctx.roundRect(-28, -22, 56, 44, 7); ctx.fill();
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath(); ctx.roundRect(-24, -18, 48, 22, 4); ctx.fill();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath(); ctx.roundRect(-16, 4, 32, 14, 3); ctx.fill();
+        const flameH = 7 + Math.sin(Date.now() * 0.015) * 2;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath(); ctx.arc(0, 12, flameH * 0.65, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(0, 13, flameH * 0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fdba74';
+        ctx.font = 'bold 11px Noto Sans KR';
+        ctx.textAlign = 'center';
+        ctx.fillText('요리 화덕 [E]', 0, -28);
       } else if (f.type === 'storage') {
         ctx.fillStyle = '#78350f';
         ctx.beginPath(); ctx.roundRect(-26, -18, 52, 36, 5); ctx.fill();
@@ -7285,7 +7506,7 @@ function activateDeveloperMode(openPanelAfter = true) {
 
   CABIN_FURNITURE_DEFS.forEach(f => {
     if (!G.cabinFurniture.some(item => item.type === f.type)) {
-      G.cabinFurniture.push({ type: f.type, x: f.x, y: f.y });
+      G.cabinFurniture.push({ type: f.type, name: f.name, x: f.x, y: f.y });
     }
   });
 
