@@ -830,6 +830,38 @@
   </div>
 
 
+  <!-- ==================== 6-C. 회차 수정 모달 ==================== -->
+  <div id="edit-chapter-modal" class="hidden fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm" onclick="if(event.target===this) closeEditChapterModal()">
+    <div class="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-stone-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-stone-900">회차 수정</h3>
+          <p class="text-xs text-stone-500 mt-0.5">제목과 본문을 수정한 뒤 저장하세요.</p>
+        </div>
+        <button onclick="closeEditChapterModal()" class="p-2 rounded-full hover:bg-stone-100 text-stone-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form onsubmit="handleEditChapter(event)" class="p-6 overflow-y-auto space-y-4">
+        <input type="hidden" id="edit-ch-book-id">
+        <input type="hidden" id="edit-ch-index">
+        <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1.5">회차 제목 *</label>
+          <input type="text" id="edit-ch-title" required class="w-full px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1.5">본문 내용 *</label>
+          <textarea id="edit-ch-content" required rows="8" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-stone-900 resize-none"></textarea>
+        </div>
+        <div class="pt-1 flex justify-end gap-2">
+          <button type="button" onclick="closeEditChapterModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-stone-600 hover:bg-stone-100">취소</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-stone-900 text-white hover:bg-stone-800 shadow-sm">수정 저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
   <!-- ==================== 7. 인앱 삭제 확인 모달 (native confirm 금지) ==================== -->
   <div id="confirm-modal" class="hidden fixed inset-0 z-[85] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm" onclick="if(event.target===this) closeConfirmModal()">
     <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl p-6 text-center border border-stone-200">
