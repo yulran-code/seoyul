@@ -297,10 +297,6 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4">
         <div id="genre-tabs" class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"></div>
         <div class="flex items-center gap-2 text-xs text-amber-200/70 shrink-0">
-          <span id="cloud-sync-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-amber-300/20 text-[10px] font-semibold text-amber-200/80">
-            <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-            <span>연결 중...</span>
-          </span>
           <span id="book-count-text" class="font-medium">총 0작품</span>
         </div>
       </div>
@@ -890,7 +886,7 @@
 
 
   <script>
-    // ==================== 저장소 키 (메모리 상태 + 클라우드 동기화) ====================
+    // ==================== 저장소 키 (runebook_v4_ 새 키 + 메모리 폴백) ====================
     const KEYS = {
       NOVELS: 'runebook_v4_novels',
       USERS: 'runebook_v4_users',
@@ -904,36 +900,27 @@
 
     const memoryStore = {};
     function safeGet(key, fallback = null) {
-      return key in memoryStore ? memoryStore[key] : fallback;
+      try {
+        const raw = window.localStorage.getItem(key);
+        return raw !== null ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return key in memoryStore ? memoryStore[key] : fallback;
+      }
     }
     function safeSet(key, val) {
       memoryStore[key] = val;
+      try {
+        window.localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {
+        // 샌드박스/프라이빗 모드에서는 메모리 폴백만 유지
+      }
     }
     function safeRemove(key) {
       delete memoryStore[key];
+      try {
+        window.localStorage.removeItem(key);
+      } catch (e) {}
     }
-
-    function setCloudSyncStatus(status, label) {
-      const badge = document.getElementById('cloud-sync-badge');
-      if (!badge) return;
-      const dotClass = status === 'synced'
-        ? 'bg-emerald-400'
-        : status === 'error'
-          ? 'bg-rose-400'
-          : status === 'offline'
-            ? 'bg-stone-400'
-            : 'bg-amber-400 animate-pulse';
-      badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotClass}"></span><span>${escapeHtml(label)}</span>`;
-    }
-
-    function isTypingInside(containerId) {
-      const container = document.getElementById(containerId);
-      const activeEl = document.activeElement;
-      if (!container || container.classList.contains('hidden') || !activeEl) return false;
-      return container.contains(activeEl) && /^(INPUT|TEXTAREA|SELECT)$/.test(activeEl.tagName);
-    }
-
-    window.__setCloudSyncStatus = setCloudSyncStatus;
 
     // ==================== 기본 샘플 소설 4편 (각 6화 분량, 작가 'gemini' 고정) ====================
     const SAMPLE_NOVELS = Object.freeze([
@@ -1287,106 +1274,12 @@
 
     function saveNovels() { safeSet(KEYS.NOVELS, userNovels); }
     function saveUsers() { safeSet(KEYS.USERS, users); }
-    function saveSession() {
-      safeSet(KEYS.SESSION, currentUser);
-      window.runebookCloud?.savePref('session', { currentUser });
-    }
-    function saveProgress() {
-      safeSet(KEYS.PROGRESS, progressMap);
-      window.runebookCloud?.savePref('progress', { map: progressMap });
-    }
-    function saveBookmarks() {
-      safeSet(KEYS.BOOKMARKS, bookmarksMap);
-      window.runebookCloud?.savePref('bookmarks', { map: bookmarksMap });
-    }
+    function saveSession() { safeSet(KEYS.SESSION, currentUser); }
+    function saveProgress() { safeSet(KEYS.PROGRESS, progressMap); }
+    function saveBookmarks() { safeSet(KEYS.BOOKMARKS, bookmarksMap); }
     function saveReviews() { safeSet(KEYS.REVIEWS, reviewsMap); }
     function saveVotes() { safeSet(KEYS.VOTES, voteState); }
-    function saveSettings() {
-      safeSet(KEYS.SETTINGS, settings);
-      window.runebookCloud?.savePref('settings', { value: settings });
-    }
-
-    // 실시간 클라우드 수신 콜백
-    window.__onCloudNovels = function (list) {
-      userNovels = Array.isArray(list)
-        ? [...list].sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
-        : [];
-      safeSet(KEYS.NOVELS, userNovels);
-      renderLibrary();
-      if (currentView === 'mypage' && !isTypingInside('mypage-view')) {
-        renderMyPage();
-      }
-      const detailModal = document.getElementById('detail-modal');
-      if (detailModal && !detailModal.classList.contains('hidden') && activeBookId && !isTypingInside('detail-modal')) {
-        if (getAllBooks().some(b => b.id === activeBookId)) {
-          openDetailModal(activeBookId);
-        } else {
-          closeDetailModal();
-        }
-      }
-    };
-
-    window.__onCloudUsers = function (nextUsers) {
-      users = (nextUsers && typeof nextUsers === 'object') ? nextUsers : {};
-      safeSet(KEYS.USERS, users);
-      renderAuthHeader();
-      if (currentView === 'mypage' && !isTypingInside('mypage-view')) {
-        renderMyPage();
-      }
-    };
-
-    window.__onCloudReviews = function (nextReviews) {
-      reviewsMap = (nextReviews && typeof nextReviews === 'object') ? nextReviews : {};
-      safeSet(KEYS.REVIEWS, reviewsMap);
-      renderLibrary();
-      const detailModal = document.getElementById('detail-modal');
-      if (detailModal && !detailModal.classList.contains('hidden') && activeBookId && !isTypingInside('detail-modal')) {
-        openDetailModal(activeBookId);
-      }
-    };
-
-    window.__onCloudVotes = function (counts, userChoice) {
-      voteState = {
-        counts: (counts && typeof counts === 'object') ? counts : {},
-        userChoice: typeof userChoice === 'string' ? userChoice : ''
-      };
-      safeSet(KEYS.VOTES, voteState);
-      renderWeeklyVoteSection();
-      if (window.lucide) lucide.createIcons();
-    };
-
-    window.__onCloudPrefs = function (prefs) {
-      if (!prefs || typeof prefs !== 'object') return;
-      let changed = false;
-      if (prefs.session && typeof prefs.session.currentUser === 'string' && prefs.session.currentUser !== currentUser) {
-        currentUser = prefs.session.currentUser;
-        safeSet(KEYS.SESSION, currentUser);
-        window.runebookCloud?.refreshVoteChoice();
-        changed = true;
-      }
-      if (prefs.progress && prefs.progress.map && typeof prefs.progress.map === 'object') {
-        progressMap = prefs.progress.map;
-        safeSet(KEYS.PROGRESS, progressMap);
-        changed = true;
-      }
-      if (prefs.bookmarks && prefs.bookmarks.map && typeof prefs.bookmarks.map === 'object') {
-        bookmarksMap = prefs.bookmarks.map;
-        safeSet(KEYS.BOOKMARKS, bookmarksMap);
-        changed = true;
-      }
-      if (prefs.settings && prefs.settings.value && typeof prefs.settings.value === 'object') {
-        settings = { ...settings, ...prefs.settings.value };
-        safeSet(KEYS.SETTINGS, settings);
-        applyReaderSettings();
-      }
-      if (changed) {
-        renderAuthHeader();
-        renderLibrary();
-        if (currentView === 'mypage' && !isTypingInside('mypage-view')) {
-          renderMyPage();
-        }
-      }
-    };
+    function saveSettings() { safeSet(KEYS.SETTINGS, settings); }
 
     // ==================== 별점 계산 헬퍼 ====================
     function getBookReviews(bookId) {
@@ -1446,7 +1339,6 @@
         const rec = users[key] || { nickname: currentUser, passwordHash: '' };
         users[key] = { ...rec, avatarImage: dataUrl };
         saveUsers();
-        await window.runebookCloud?.saveUser(key, users[key]);
         renderAuthHeader();
         renderMyPage();
         if (!document.getElementById('detail-modal').classList.contains('hidden') && activeBookId) {
@@ -1464,7 +1356,6 @@
       if (!users[key]) return;
       users[key] = { ...users[key], avatarImage: '' };
       saveUsers();
-      window.runebookCloud?.saveUser(key, users[key]);
       renderAuthHeader();
       renderMyPage();
       if (!document.getElementById('detail-modal').classList.contains('hidden') && activeBookId) {
@@ -1509,14 +1400,7 @@
             canvas.height = Math.max(1, Math.round(img.height * ratio));
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            let dataUrl = canvas.toDataURL('image/jpeg', quality);
-            if (dataUrl.length > 650000) {
-              dataUrl = canvas.toDataURL('image/jpeg', 0.6);
-            }
-            if (dataUrl.length > 650000) {
-              dataUrl = canvas.toDataURL('image/jpeg', 0.42);
-            }
-            resolve(dataUrl);
+            resolve(canvas.toDataURL('image/jpeg', quality));
           };
           img.onerror = reject;
           img.src = reader.result;
@@ -2239,15 +2123,12 @@
         delete users[oldKey];
         users[newKey] = { ...record, nickname: newNick };
         saveUsers();
-        window.runebookCloud?.deleteUser(oldKey);
-        window.runebookCloud?.saveUser(newKey, users[newKey]);
       }
 
       // 세션 및 조회 중인 프로필 닉네임 갱신
       currentUser = newNick;
       viewingProfileNick = newNick;
       saveSession();
-      window.runebookCloud?.refreshVoteChoice();
 
       // 기존 닉네임으로 작성된 모든 내 소설의 author 일괄 갱신
       let updatedCount = 0;
@@ -2255,33 +2136,26 @@
         if (!novel.isSample && novel.author.toLowerCase() === oldKey) {
           novel.author = newNick;
           updatedCount += 1;
-          window.runebookCloud?.saveNovel(novel);
         }
       });
       if (updatedCount > 0) saveNovels();
 
       // 기존 닉네임으로 작성된 모든 댓글의 author 일괄 갱신
       let updatedComments = 0;
-      Object.entries(reviewsMap).forEach(([bookId, list]) => {
+      Object.values(reviewsMap).forEach(list => {
         if (!Array.isArray(list)) return;
         list.forEach(r => {
-          let dirty = false;
           if ((r.author || '').toLowerCase() === oldKey) {
             r.author = newNick;
             updatedComments += 1;
-            dirty = true;
           }
           if (Array.isArray(r.replies)) {
             r.replies.forEach(rep => {
               if ((rep.author || '').toLowerCase() === oldKey) {
                 rep.author = newNick;
                 updatedComments += 1;
-                dirty = true;
               }
             });
-          }
-          if (dirty) {
-            window.runebookCloud?.saveReview(bookId, r);
           }
         });
       });
@@ -2420,10 +2294,8 @@
         }
         users[key] = { nickname: nick, passwordHash: pwHash };
         saveUsers();
-        window.runebookCloud?.saveUser(key, users[key]);
         currentUser = nick;
         saveSession();
-        window.runebookCloud?.refreshVoteChoice();
         showToast(`환영합니다, ${currentUser} 님! 회원가입이 완료되었습니다.`);
       } else {
         const record = users[key];
@@ -2437,7 +2309,6 @@
         }
         currentUser = record.nickname;
         saveSession();
-        window.runebookCloud?.refreshVoteChoice();
         showToast(`반갑습니다, ${currentUser} 님!`);
       }
 
@@ -2463,7 +2334,6 @@
       const wasReadingLocked = !document.getElementById('reader-view').classList.contains('hidden') && activeChapterIndex >= 4;
       currentUser = '';
       saveSession();
-      window.runebookCloud?.refreshVoteChoice();
       renderAuthHeader();
 
       if (currentView === 'mypage') {
@@ -3062,17 +2932,15 @@
         return;
       }
       if (!reviewsMap[bookId]) reviewsMap[bookId] = [];
-      const newReview = {
+      reviewsMap[bookId].unshift({
         id: 'rev-' + Date.now(),
         author: currentUser,
         rating: selectedReviewRating,
         text,
         replies: [],
         createdAt: Date.now()
-      };
-      reviewsMap[bookId].unshift(newReview);
+      });
       saveReviews();
-      window.runebookCloud?.saveReview(bookId, newReview);
       selectedReviewRating = 5;
       renderLibrary();
       if (currentView === 'mypage') renderMyPage();
@@ -3118,7 +2986,6 @@
       target.text = nextText;
       target.updatedAt = Date.now();
       saveReviews();
-      window.runebookCloud?.saveReview(bookId, target);
       openDetailModal(bookId);
       showToast('댓글이 수정되었습니다.');
     }
@@ -3153,7 +3020,6 @@
       targetReply.text = nextText;
       targetReply.updatedAt = Date.now();
       saveReviews();
-      window.runebookCloud?.saveReview(bookId, targetReview);
       openDetailModal(bookId);
       showToast('답글이 수정되었습니다.');
     }
@@ -3182,7 +3048,6 @@
         createdAt: Date.now()
       });
       saveReviews();
-      window.runebookCloud?.saveReview(bookId, target);
       openDetailModal(bookId);
       showToast('답글이 등록되었습니다!');
     }
@@ -3195,21 +3060,16 @@
         rep => !(rep.id === replyId && (rep.author || '').toLowerCase() === currentUser.toLowerCase())
       );
       saveReviews();
-      window.runebookCloud?.saveReview(bookId, target);
       openDetailModal(bookId);
       showToast('답글이 삭제되었습니다.');
     }
 
     function deleteReview(bookId, reviewId) {
       if (!isLoggedIn() || !reviewsMap[bookId]) return;
-      const canDelete = reviewsMap[bookId].some(
-        r => r.id === reviewId && (r.author || '').toLowerCase() === currentUser.toLowerCase()
-      );
       reviewsMap[bookId] = reviewsMap[bookId].filter(
         r => !(r.id === reviewId && (r.author || '').toLowerCase() === currentUser.toLowerCase())
       );
       saveReviews();
-      if (canDelete) window.runebookCloud?.deleteReview(reviewId);
       renderLibrary();
       if (currentView === 'mypage') renderMyPage();
       openDetailModal(bookId);
@@ -3649,9 +3509,11 @@
       const grads = [
         'from-slate-800 via-slate-700 to-stone-900',
         'from-violet-900 via-purple-800 to-indigo-900',
-        'from-amber-800 via-orange-700 to-stone-900'
+        'from-amber-800 via-orange-700 to-stone-900',
+        'from-sky-900 via-blue-800 to-slate-900'
       ];
-      const newNovel = {
+
+      userNovels.unshift({
         id: 'user-' + Date.now(),
         isSample: false,
         title,
@@ -3660,12 +3522,9 @@
         coverGradient: grads[Math.floor(Math.random() * grads.length)],
         coverImage: pendingNewCoverDataUrl || '',
         summary: summary || (paragraphs[0] || '').slice(0, 70),
-        chapters,
-        createdAt: Date.now()
-      };
-      userNovels.unshift(newNovel);
+        chapters
+      });
       saveNovels();
-      window.runebookCloud?.saveNovel(newNovel);
       closeAddNovelModal();
       selectedGenre = '전체';
       renderGenreTabs();
@@ -3698,7 +3557,6 @@
       const paragraphs = raw.split(/\n+/).map(p => p.trim()).filter(Boolean);
       book.chapters.push({ title: chTitle, paragraphs });
       saveNovels();
-      window.runebookCloud?.saveNovel(book);
       closeAddChapterModal();
       renderLibrary();
       if (currentView === 'mypage') renderMyPage();
@@ -3742,7 +3600,6 @@
       book.summary = summary;
       book.coverImage = pendingEditCoverDataUrl || '';
       saveNovels();
-      window.runebookCloud?.saveNovel(book);
       closeEditNovelModal();
       renderLibrary();
       if (currentView === 'mypage') renderMyPage();
@@ -3788,7 +3645,6 @@
       book.chapters[chIdx].title = title;
       book.chapters[chIdx].paragraphs = raw.split(/\n+/).map(p => p.trim()).filter(Boolean);
       saveNovels();
-      window.runebookCloud?.saveNovel(book);
       closeEditChapterModal();
       renderLibrary();
       if (currentView === 'mypage') renderMyPage();
@@ -3819,7 +3675,6 @@
       if (!book || !isLoggedIn() || book.author.toLowerCase() !== currentUser.toLowerCase()) return;
 
       openConfirmModal(`'${book.title}' 작품이 영구 삭제됩니다. 계속할까요?`, () => {
-        const reviewIds = (reviewsMap[bookId] || []).map(r => r.id).filter(Boolean);
         userNovels = userNovels.filter(b => b.id !== bookId);
         delete progressMap[bookId];
         delete bookmarksMap[bookId];
@@ -3828,9 +3683,6 @@
         saveProgress();
         saveBookmarks();
         saveReviews();
-        window.runebookCloud?.deleteNovel(bookId);
-        window.runebookCloud?.deleteReviews(reviewIds);
-        window.runebookCloud?.deleteVotesByBook(bookId);
         closeDetailModal();
         renderLibrary();
         if (currentView === 'mypage') renderMyPage();
@@ -4040,7 +3892,6 @@
       pendingWeeklyVoteId = '';
       weeklyVoteDismissed = true;
       saveVotes();
-      window.runebookCloud?.saveVote(bookId);
       renderWeeklyVoteSection();
       lucide.createIcons();
       showToast(`'${book.title}' 투표가 제출되었습니다!`);
@@ -4058,324 +3909,6 @@
     }
 
     window.addEventListener('DOMContentLoaded', initApp);
-  </script>
-
-  <!-- 실시간 다기기 동기화 모듈 -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-    const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'default-app-id';
-    let auth = null;
-    let db = null;
-    let rawVotesDocs = {};
-
-    function safeDocId(prefix, raw) {
-      return `${prefix}_${encodeURIComponent(String(raw || '').trim())}`;
-    }
-
-    function notifyError(err) {
-      console.error('Cloud sync error:', err);
-      window.__setCloudSyncStatus?.('error', '동기화 오류');
-      if (typeof showToast === 'function') {
-        showToast('클라우드 저장 중 오류가 발생했습니다.');
-      }
-    }
-
-    function getVoterDocId() {
-      if (typeof isLoggedIn === 'function' && isLoggedIn() && typeof currentUser === 'string' && currentUser.trim()) {
-        return safeDocId('u', currentUser.toLowerCase());
-      }
-      return auth?.currentUser?.uid ? safeDocId('g', auth.currentUser.uid) : '';
-    }
-
-    function emitVotes() {
-      const counts = {};
-      Object.values(rawVotesDocs).forEach((data) => {
-        if (data && data.bookId) {
-          counts[data.bookId] = (counts[data.bookId] || 0) + 1;
-        }
-      });
-      const myDocId = getVoterDocId();
-      const myChoice = (myDocId && rawVotesDocs[myDocId]?.bookId) ? rawVotesDocs[myDocId].bookId : '';
-      window.__onCloudVotes?.(counts, myChoice);
-    }
-
-    async function initCloud() {
-      if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-        window.__setCloudSyncStatus?.('offline', '오프라인 모드');
-        return false;
-      }
-
-      let firebaseConfig;
-      try {
-        firebaseConfig = typeof __firebase_config === 'string'
-          ? JSON.parse(__firebase_config)
-          : __firebase_config;
-      } catch (e) {
-        window.__setCloudSyncStatus?.('offline', '연결 설정 오류');
-        return false;
-      }
-
-      try {
-        const app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-
-        // 인증 완료 후에만 데이터 조회·저장·구독 수행
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-      } catch (err) {
-        console.error('Cloud auth failed:', err);
-        window.__setCloudSyncStatus?.('offline', '연결 실패');
-        return false;
-      }
-
-      const user = auth?.currentUser;
-      if (!user) {
-        window.__setCloudSyncStatus?.('offline', '연결 실패');
-        return false;
-      }
-
-      // 1. 공용 소설 목록 실시간 구독
-      const novelsCol = collection(db, 'artifacts', appId, 'public', 'data', 'runebook_novels');
-      onSnapshot(
-        novelsCol,
-        (snap) => {
-          const list = [];
-          snap.forEach((docSnap) => {
-            const data = docSnap.data();
-            if (data && data.id) list.push(data);
-          });
-          window.__onCloudNovels?.(list);
-          window.__setCloudSyncStatus?.('synced', '모든 기기 동기화');
-        },
-        (err) => notifyError(err)
-      );
-
-      // 2. 공용 사용자(닉네임·비밀번호 해시·프로필 사진) 실시간 구독
-      const usersCol = collection(db, 'artifacts', appId, 'public', 'data', 'runebook_users');
-      onSnapshot(
-        usersCol,
-        (snap) => {
-          const nextUsers = {};
-          snap.forEach((docSnap) => {
-            const data = docSnap.data();
-            if (data && data.userKey) {
-              nextUsers[data.userKey] = {
-                nickname: data.nickname || data.userKey,
-                passwordHash: data.passwordHash || '',
-                avatarImage: data.avatarImage || ''
-              };
-            }
-          });
-          window.__onCloudUsers?.(nextUsers);
-        },
-        (err) => notifyError(err)
-      );
-
-      // 3. 공용 별점·댓글·답글 실시간 구독
-      const reviewsCol = collection(db, 'artifacts', appId, 'public', 'data', 'runebook_reviews');
-      onSnapshot(
-        reviewsCol,
-        (snap) => {
-          const nextReviews = {};
-          snap.forEach((docSnap) => {
-            const data = docSnap.data();
-            if (!data || !data.bookId || !data.id) return;
-            if (!nextReviews[data.bookId]) nextReviews[data.bookId] = [];
-            nextReviews[data.bookId].push({
-              id: data.id,
-              author: data.author || '',
-              rating: Number(data.rating) || 0,
-              text: data.text || '',
-              replies: Array.isArray(data.replies) ? data.replies : [],
-              createdAt: Number(data.createdAt) || 0,
-              updatedAt: Number(data.updatedAt) || 0
-            });
-          });
-          Object.values(nextReviews).forEach((arr) => {
-            arr.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-          });
-          window.__onCloudReviews?.(nextReviews);
-        },
-        (err) => notifyError(err)
-      );
-
-      // 4. 공용 주간 투표 실시간 구독
-      const votesCol = collection(db, 'artifacts', appId, 'public', 'data', 'runebook_votes');
-      onSnapshot(
-        votesCol,
-        (snap) => {
-          const next = {};
-          snap.forEach((docSnap) => {
-            next[docSnap.id] = docSnap.data();
-          });
-          rawVotesDocs = next;
-          emitVotes();
-        },
-        (err) => notifyError(err)
-      );
-
-      // 5. 현재 기기 전용 세션·독서 진행률·책갈피·뷰어 설정 실시간 구독
-      const prefsCol = collection(db, 'artifacts', appId, 'users', user.uid, 'runebook_prefs');
-      onSnapshot(
-        prefsCol,
-        (snap) => {
-          const prefs = {};
-          snap.forEach((docSnap) => {
-            prefs[docSnap.id] = docSnap.data();
-          });
-          window.__onCloudPrefs?.(prefs);
-        },
-        (err) => notifyError(err)
-      );
-
-      return true;
-    }
-
-    const readyPromise = initCloud();
-
-    window.runebookCloud = {
-      async saveNovel(novel) {
-        if (!novel || !novel.id) return;
-        const ok = await readyPromise;
-        if (!ok || !db || !auth?.currentUser) return;
-        try {
-          const clean = JSON.parse(JSON.stringify(novel));
-          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'runebook_novels', safeDocId('n', novel.id)), clean);
-        } catch (err) {
-          notifyError(err);
-        }
-      },
-
-      async deleteNovel(bookId) {
-        if (!bookId) return;
-        const ok = await readyPromise;
-        if (!ok || !db || !auth?.currentUser) return;
-        try {
-          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'runebook_novels', safeDocId('n', bookId)));
-        } catch (err) {
-          notifyError(err);
-        }
-      },
-
-      async saveUser(userKey, record) {
-        if (!userKey || !record) return;
-        const ok = await readyPromise;
-        if (!ok || !db || !auth?.currentUser) return;
-        try {
-          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'runebook_users', safeDocId('u', userKey)), {
-            userKey,
-            nickname: record.nickname || userKey,
-            passwordHash: record.passwordHash || '',
-            avatarImage: record.avatarImage || ''
-          });
-        } catch (err) {
-          notifyError(err);
-        }
-      },
-
-      async deleteUser(userKey) {
-        if (!userKey) return;
-        const ok = await readyPromise;
-        if (!ok || !db || !auth?.currentUser) return;
-        try {
-          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'runebook_users', safeDocId('u', userKey)));
-        } catch (err) {
-          notifyError(err);
-        }
-      },
-
-      async saveReview(bookId, review) {
-        if (!bookId || !review || !review.id) return;
-        const ok = await readyPromise;
-        if (!ok || !db || !auth?.currentUser) return;
-        try {
-          const clean = JSON.parse(JSON.stringify({ ...review, bookId }));
-          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'runebook_reviews', safeDocId('r', review.id)), clean);
-        } catch (err) {
-          notifyError(err);
-        }
-      },
-
-      async deleteReview(reviewId) {
-        if (!reviewId) return;
-        const ok = await readyPromise;
-        if (!ok || !db || !auth?.currentUser) return;
-        try {
-          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'runebook_reviews', safeDocId('r', reviewId)));
-        } catch (err) {
-          notifyError(err);
-        }
-      },
-
-      async deleteReviews(reviewIds) {
-        if (!Array.isArray(reviewIds) || reviewIds.length === 0) return;
-        const ok = await readyPromise;
-        if (!ok || !db || !auth?.currentUser) return;
-        try {
-          await Promise.all(
-            reviewIds.map((rid) => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'runebook_reviews', safeDocId('r', rid))))
-          );
-        } catch (err) {
-          notifyError(err);
-        }
-      },
-
-      async saveVote(bookId) {
-        if (!bookId) return;
-        const ok = await readyPromise;
-        if (!ok || !db || !auth?.currentUser) return;
-        const myDocId = getVoterDocId();
-        if (!myDocId) return;
-        try {
-          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'runebook_votes', myDocId), {
-            bookId,
-            updatedAt: Date.now()
-          });
-        } catch (err) {
-          notifyError(err);
-        }
-      },
-
-      async deleteVotesByBook(bookId) {
-        if (!bookId) return;
-        const ok = await readyPromise;
-        if (!ok || !db || !auth?.currentUser) return;
-        const targets = Object.entries(rawVotesDocs)
-          .filter(([, data]) => data && data.bookId === bookId)
-          .map(([docId]) => docId);
-        if (targets.length === 0) return;
-        try {
-          await Promise.all(
-            targets.map((docId) => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'runebook_votes', docId)))
-          );
-        } catch (err) {
-          notifyError(err);
-        }
-      },
-
-      refreshVoteChoice() {
-        emitVotes();
-      },
-
-      async savePref(key, valueObj) {
-        if (!key || !valueObj) return;
-        const ok = await readyPromise;
-        if (!ok || !db || !auth?.currentUser) return;
-        try {
-          const clean = JSON.parse(JSON.stringify(valueObj));
-          await setDoc(doc(db, 'artifacts', appId, 'users', auth.currentUser.uid, 'runebook_prefs', key), clean);
-        } catch (err) {
-          notifyError(err);
-        }
-      }
-    };
   </script>
 </body>
 </html>
