@@ -284,8 +284,14 @@
 
     <!-- 메인 -->
     <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <!-- 맨 위: 내가 보는 소설들 가로 스트립 -->
+      <section id="reading-shelf-section" class="hidden mb-5"></section>
+
       <!-- 이어 읽기 배너 -->
       <section id="continue-banner" class="hidden mb-5"></section>
+
+      <!-- 주간 투표 팝업(제출 시 닫힘) -->
+      <section id="weekly-vote-popup-section" class="mb-6"></section>
 
       <!-- 장르 필터 & 작품 수 -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4">
@@ -306,6 +312,9 @@
         <p class="text-amber-100 font-semibold">표시할 마도서가 없습니다.</p>
         <p class="text-stone-400 text-xs sm:text-sm mt-1">검색어를 바꾸거나 '+ 내 소설 추가'로 새 이야기를 봉인해 보세요.</p>
       </div>
+
+      <!-- 주간 랭킹 TOP 5 (작품 목록 아래) -->
+      <section id="weekly-ranking-section" class="mt-8 rounded-2xl rune-card p-4 sm:p-5"></section>
     </main>
   </div>
 
@@ -699,6 +708,19 @@
         </div>
 
         <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1.5">작품 표지 <span class="text-stone-400 font-normal">(선택 · 기기 이미지)</span></label>
+          <div class="flex items-center gap-3">
+            <div id="new-novel-cover-preview" class="w-16 h-16 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center shrink-0">
+              <i data-lucide="image-plus" class="w-5 h-5 text-stone-400"></i>
+            </div>
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <input type="file" id="new-novel-cover-file" accept="image/*" onchange="handleCoverFileChange(event, 'new')" class="block w-full text-xs text-stone-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-stone-300 file:bg-stone-50 file:text-stone-800 file:font-semibold hover:file:bg-stone-100">
+              <button type="button" onclick="clearCoverDraft('new')" class="text-[11px] text-stone-500 hover:text-stone-800 underline">이미지 제거</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
           <label class="block text-xs font-semibold text-stone-700 mb-1.5">프롤로그 <span class="text-stone-400 font-normal">(선택 · 1화 앞에 추가)</span></label>
           <input type="text" id="new-novel-prologue-title" placeholder="프롤로그 제목 (선택, 미입력 시 '프롤로그')" class="w-full px-3.5 py-2 mb-2 rounded-xl border border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900">
           <textarea id="new-novel-prologue" rows="3" placeholder="선택 사항입니다. 입력하면 1화 앞에 프롤로그가 먼저 배치됩니다." class="w-full px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-stone-900 resize-none"></textarea>
@@ -787,37 +809,17 @@
           <label class="block text-xs font-semibold text-stone-700 mb-1.5">작품 줄거리</label>
           <textarea id="edit-novel-summary" rows="3" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-stone-900 resize-none"></textarea>
         </div>
-        <div class="pt-1 flex justify-end gap-2">
-          <button type="button" onclick="closeEditNovelModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-stone-600 hover:bg-stone-100">취소</button>
-          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-stone-900 text-white hover:bg-stone-800 shadow-sm">수정 저장</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-
-  <!-- ==================== 6-C. 회차 내용 수정 모달 ==================== -->
-  <div id="edit-chapter-modal" class="hidden fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm" onclick="if(event.target===this) closeEditChapterModal()">
-    <div class="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-      <div class="px-6 py-4 border-b border-stone-200 flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold text-stone-900">회차 수정</h3>
-          <p id="edit-ch-book-label" class="text-xs text-stone-500 mt-0.5">작품명</p>
-        </div>
-        <button onclick="closeEditChapterModal()" class="p-2 rounded-full hover:bg-stone-100 text-stone-500">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
-      </div>
-      <form onsubmit="handleEditChapter(event)" class="p-6 overflow-y-auto space-y-4">
-        <input type="hidden" id="edit-ch-book-id">
-        <input type="hidden" id="edit-ch-index">
-        <div>
-          <label class="block text-xs font-semibold text-stone-700 mb-1.5">회차 제목 *</label>
-          <input type="text" id="edit-ch-title" required class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900">
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-stone-700 mb-1.5">본문 내용 *</label>
-          <textarea id="edit-ch-content" required rows="8" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-stone-900 resize-none"></textarea>
+          <label class="block text-xs font-semibold text-stone-700 mb-1.5">작품 표지 <span class="text-stone-400 font-normal">(기기 이미지로 변경)</span></label>
+          <div class="flex items-center gap-3">
+            <div id="edit-novel-cover-preview" class="w-16 h-16 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center shrink-0">
+              <i data-lucide="image-plus" class="w-5 h-5 text-stone-400"></i>
+            </div>
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <input type="file" id="edit-novel-cover-file" accept="image/*" onchange="handleCoverFileChange(event, 'edit')" class="block w-full text-xs text-stone-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-stone-300 file:bg-stone-50 file:text-stone-800 file:font-semibold hover:file:bg-stone-100">
+              <button type="button" onclick="clearCoverDraft('edit')" class="text-[11px] text-stone-500 hover:text-stone-800 underline">기본 표지로 복원</button>
+            </div>
+          </div>
         </div>
         <div class="pt-1 flex justify-end gap-2">
           <button type="button" onclick="closeEditChapterModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-stone-600 hover:bg-stone-100">취소</button>
@@ -860,7 +862,8 @@
       PROGRESS: 'runebook_v4_progress',
       BOOKMARKS: 'runebook_v4_bookmarks',
       SETTINGS: 'runebook_v4_settings',
-      REVIEWS: 'runebook_v4_reviews'
+      REVIEWS: 'runebook_v4_reviews',
+      VOTES: 'runebook_v4_votes'
     };
 
     const memoryStore = {};
@@ -1142,11 +1145,12 @@
 
     // ==================== 앱 상태 ====================
     let userNovels = [];
-    let users = {};        // { nicknameLower: { nickname, passwordHash } }
+    let users = {};        // { nicknameLower: { nickname, passwordHash, avatarImage } }
     let currentUser = '';  // 현재 로그인한 닉네임 (로그아웃 시 '')
     let progressMap = {};
     let bookmarksMap = {};
     let reviewsMap = {};   // { bookId: [{ id, author, rating, text, createdAt }] }
+    let voteState = { counts: {}, userChoice: '' };
     let settings = { theme: 'light', font: 'serif', fontSize: 18, lineHeight: 1.85 };
 
     let selectedGenre = '전체';
@@ -1163,6 +1167,10 @@
 
     let authMode = 'signup'; // 'login' | 'signup'
     let pendingAction = null; // 로그인 성공 직후 실행할 콜백
+    let pendingNewCoverDataUrl = '';
+    let pendingEditCoverDataUrl = '';
+    let pendingWeeklyVoteId = '';
+    let weeklyVoteDismissed = false;
 
     // ==================== 초기 별점/댓글 시드 데이터 (비움) ====================
     const DEFAULT_REVIEWS = {};
@@ -1200,6 +1208,15 @@
 
       progressMap = safeGet(KEYS.PROGRESS, {}) || {};
       bookmarksMap = safeGet(KEYS.BOOKMARKS, {}) || {};
+      const savedVotes = safeGet(KEYS.VOTES, null);
+      if (savedVotes && typeof savedVotes === 'object') {
+        voteState = {
+          counts: (savedVotes.counts && typeof savedVotes.counts === 'object') ? savedVotes.counts : {},
+          userChoice: typeof savedVotes.userChoice === 'string' ? savedVotes.userChoice : ''
+        };
+      } else {
+        voteState = { counts: {}, userChoice: '' };
+      }
       const savedReviews = safeGet(KEYS.REVIEWS, null);
       if (savedReviews && typeof savedReviews === 'object') {
         reviewsMap = savedReviews;
@@ -1229,6 +1246,7 @@
     function saveProgress() { safeSet(KEYS.PROGRESS, progressMap); }
     function saveBookmarks() { safeSet(KEYS.BOOKMARKS, bookmarksMap); }
     function saveReviews() { safeSet(KEYS.REVIEWS, reviewsMap); }
+    function saveVotes() { safeSet(KEYS.VOTES, voteState); }
     function saveSettings() { safeSet(KEYS.SETTINGS, settings); }
 
     // ==================== 별점 계산 헬퍼 ====================
@@ -1245,11 +1263,140 @@
       return { avg, count: list.length, text: avg.toFixed(1) };
     }
 
+    // ==================== 기기 표지 이미지 헬퍼 ====================
+    function renderCoverBg(book) {
+      if (book && book.coverImage) {
+        return `<img src="${book.coverImage}" alt="${escapeHtml(book.title || '표지')}" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove();" />`;
+      }
+      return '';
+    }
+
+    function getUserAvatar(nickname) {
+      if (!nickname) return '';
+      const rec = users[String(nickname).toLowerCase()];
+      return (rec && rec.avatarImage) ? rec.avatarImage : '';
+    }
+
+    function renderAvatarHtml(nickname, sizeClass = 'w-16 h-16', textClass = 'text-2xl') {
+      const avatar = getUserAvatar(nickname);
+      const isGemini = String(nickname || '').toLowerCase() === 'gemini';
+      const initial = escapeHtml((nickname || '?').slice(0, 1).toUpperCase());
+      if (avatar) {
+        return `<img src="${avatar}" alt="${escapeHtml(nickname)} 프로필" class="${sizeClass} rounded-2xl object-cover shadow-sm shrink-0 border border-stone-200" onerror="this.remove();" />`;
+      }
+      return `<div class="${sizeClass} rounded-2xl ${isGemini ? 'bg-indigo-950 text-amber-300' : 'bg-stone-900 text-amber-300'} flex items-center justify-center ${textClass} font-bold shadow-sm shrink-0">${initial}</div>`;
+    }
+
+    function renderSmallAvatarHtml(nickname, sizeClass = 'w-7 h-7', textClass = 'text-[11px]') {
+      const avatar = getUserAvatar(nickname);
+      const isGemini = String(nickname || '').toLowerCase() === 'gemini';
+      const initial = escapeHtml((nickname || '?').slice(0, 1).toUpperCase());
+      if (avatar) {
+        return `<img src="${avatar}" alt="${escapeHtml(nickname)}" class="${sizeClass} rounded-full object-cover shrink-0 border border-stone-200" onerror="this.remove();" />`;
+      }
+      return `<span class="${sizeClass} rounded-full ${isGemini ? 'bg-indigo-950 text-amber-300' : 'bg-stone-900 text-amber-300'} flex items-center justify-center ${textClass} font-bold shrink-0">${initial}</span>`;
+    }
+
+    async function handleAvatarFileChange(e) {
+      if (!isLoggedIn()) return;
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressImageFile(file, 320, 0.85);
+        const key = currentUser.toLowerCase();
+        const rec = users[key] || { nickname: currentUser, passwordHash: '' };
+        users[key] = { ...rec, avatarImage: dataUrl };
+        saveUsers();
+        renderAuthHeader();
+        renderMyPage();
+        if (!document.getElementById('detail-modal').classList.contains('hidden') && activeBookId) {
+          openDetailModal(activeBookId);
+        }
+        showToast('프로필 사진이 변경되었습니다.');
+      } catch (err) {
+        showToast('프로필 사진을 불러오지 못했습니다.');
+      }
+    }
+
+    function clearUserAvatar() {
+      if (!isLoggedIn()) return;
+      const key = currentUser.toLowerCase();
+      if (!users[key]) return;
+      users[key] = { ...users[key], avatarImage: '' };
+      saveUsers();
+      renderAuthHeader();
+      renderMyPage();
+      if (!document.getElementById('detail-modal').classList.contains('hidden') && activeBookId) {
+        openDetailModal(activeBookId);
+      }
+      showToast('기본 프로필로 복원되었습니다.');
+    }
+
+    function updateCoverPreview(mode, dataUrl) {
+      const el = document.getElementById(mode === 'new' ? 'new-novel-cover-preview' : 'edit-novel-cover-preview');
+      if (!el) return;
+      if (dataUrl) {
+        el.innerHTML = `<img src="${dataUrl}" alt="표지 미리보기" class="w-full h-full object-cover" />`;
+      } else {
+        el.innerHTML = `<i data-lucide="image-plus" class="w-5 h-5 text-stone-400"></i>`;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+
+    function clearCoverDraft(mode) {
+      if (mode === 'new') {
+        pendingNewCoverDataUrl = '';
+        const input = document.getElementById('new-novel-cover-file');
+        if (input) input.value = '';
+      } else {
+        pendingEditCoverDataUrl = '';
+        const input = document.getElementById('edit-novel-cover-file');
+        if (input) input.value = '';
+      }
+      updateCoverPreview(mode, '');
+    }
+
+    function compressImageFile(file, maxSize = 600, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const ratio = Math.min(1, maxSize / Math.max(img.width || 1, img.height || 1));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * ratio));
+            canvas.height = Math.max(1, Math.round(img.height * ratio));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleCoverFileChange(e, mode) {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressImageFile(file);
+        if (mode === 'new') pendingNewCoverDataUrl = dataUrl;
+        else pendingEditCoverDataUrl = dataUrl;
+        updateCoverPreview(mode, dataUrl);
+      } catch (err) {
+        showToast('이미지를 불러오지 못했습니다.');
+      }
+    }
+
     // ==================== 초기화 ====================
     function initApp() {
       loadAllData();
       applyReaderSettings();
       renderAuthHeader();
+      renderWeeklyVoteSection();
       renderGenreTabs();
       renderLibrary();
 
@@ -1387,7 +1534,6 @@
         });
       });
       const avgReceivedText = totalReviewCount > 0 ? (totalRatingSum / totalReviewCount).toFixed(1) : '0.0';
-      const avatarInitial = targetNick.slice(0, 1).toUpperCase();
       const isGemini = targetNick.toLowerCase() === 'gemini';
 
       container.innerHTML = `
@@ -1395,9 +1541,7 @@
         <section class="bg-white rounded-2xl border border-stone-200/80 p-5 sm:p-6 shadow-sm space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div class="flex items-center gap-4 min-w-0">
-              <div class="w-16 h-16 rounded-2xl ${isGemini ? 'bg-indigo-950 text-amber-300' : 'bg-stone-900 text-amber-300'} flex items-center justify-center text-2xl font-bold shadow-sm shrink-0">
-                ${escapeHtml(avatarInitial)}
-              </div>
+              ${renderAvatarHtml(targetNick, 'w-16 h-16', 'text-2xl')}
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   <h2 class="text-xl font-bold text-stone-900 truncate">${escapeHtml(targetNick)}</h2>
@@ -1410,6 +1554,18 @@
                     ? `작성한 소설의 작가명으로 <strong>${escapeHtml(currentUser)}</strong>이(가) 자동 표시됩니다.`
                     : `<strong>${escapeHtml(targetNick)}</strong> 작가가 룬북에 연재 중인 작품을 모아볼 수 있습니다.`}
                 </p>
+                ${isOwnProfile ? `
+                  <div class="mt-2.5 flex items-center gap-2 flex-wrap">
+                    <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 text-stone-800 text-[11px] font-semibold cursor-pointer transition-colors">
+                      <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                      <span>프로필 사진 선택</span>
+                      <input type="file" accept="image/*" onchange="handleAvatarFileChange(event)" class="hidden" />
+                    </label>
+                    ${getUserAvatar(currentUser) ? `
+                      <button type="button" onclick="clearUserAvatar()" class="text-[11px] text-stone-500 hover:text-stone-800 underline">기본 프로필로 복원</button>
+                    ` : ''}
+                  </div>
+                ` : ''}
               </div>
             </div>
 
@@ -1584,6 +1740,7 @@
                 return `
                   <div onclick="openDetailModal('${book.id}')" class="group cursor-pointer flex flex-col bg-white rounded-xl border border-stone-200/70 overflow-hidden shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all">
                     <div class="runebook-cover relative bg-gradient-to-br ${book.coverGradient} p-2.5 flex flex-col justify-between text-white overflow-hidden">
+                      ${renderCoverBg(book)}
                       <div class="book-spine absolute inset-0 pointer-events-none"></div>
                       <div class="relative z-10 flex items-center justify-between gap-1">
                         <span class="px-1.5 py-0.5 rounded bg-white/20 text-[9px] font-semibold leading-none">${escapeHtml(book.genre)}</span>
@@ -1631,7 +1788,8 @@
                   return `
                     <div onclick="tryOpenChapter('${book.id}', ${chIdx}, ${prog.scrollPercent || 0})" class="group cursor-pointer flex flex-col bg-white rounded-xl border border-stone-200/70 overflow-hidden shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all">
                       <div class="runebook-cover relative bg-gradient-to-br ${book.coverGradient} p-2.5 flex flex-col justify-between text-white overflow-hidden">
-                        <div class="book-spine absolute inset-0 pointer-events-none"></div>
+                      ${renderCoverBg(book)}
+                      <div class="book-spine absolute inset-0 pointer-events-none"></div>
                         <div class="relative z-10 flex items-center justify-between gap-1">
                           <span class="px-1.5 py-0.5 rounded bg-white/20 text-[9px] font-semibold leading-none">${escapeHtml(book.genre)}</span>
                           <span class="px-1.5 py-0.5 rounded bg-black/40 text-white text-[9px] font-bold leading-none">${overall}%</span>
@@ -2275,6 +2433,7 @@
     }
 
     function renderContinueBanner() {
+      const shelf = document.getElementById('reading-shelf-section');
       const banner = document.getElementById('continue-banner');
       const all = getAllBooks();
       const entries = Object.entries(progressMap)
@@ -2282,8 +2441,59 @@
         .sort((a, b) => (b[1].lastReadAt || 0) - (a[1].lastReadAt || 0));
 
       if (entries.length === 0) {
+        if (shelf) {
+          shelf.classList.add('hidden');
+          shelf.innerHTML = '';
+        }
         banner.classList.add('hidden');
         return;
+      }
+
+      if (shelf) {
+        shelf.classList.remove('hidden');
+        shelf.innerHTML = `
+          <div class="rounded-2xl rune-card p-2.5 sm:p-3">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-1.5">
+                <i data-lucide="book-open-check" class="w-3.5 h-3.5 text-amber-300"></i>
+                <h2 class="text-xs font-bold text-amber-100">내가 보는 소설들</h2>
+                <span class="text-[10px] text-amber-200/70 tabular-nums">${entries.length}편</span>
+              </div>
+              <span class="text-[10px] text-amber-200/50">가로 스크롤</span>
+            </div>
+            <div class="flex items-stretch gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+              ${entries.map(([bookId, prog]) => {
+                const book = all.find(b => b.id === bookId);
+                if (!book) return '';
+                const chIdx = Math.min(prog.chapterIndex || 0, book.chapters.length - 1);
+                const overall = getBookProgress(book);
+                const locked = isChapterLockedForGuest(book, chIdx);
+                const label = formatChapterLabel(book, chIdx);
+                return `
+                  <button
+                    type="button"
+                    onclick="tryOpenChapter('${book.id}', ${chIdx}, ${prog.scrollPercent || 0})"
+                    class="group shrink-0 w-24 sm:w-28 text-left rounded-lg bg-black/25 hover:bg-black/40 border border-amber-300/20 hover:border-amber-300/55 overflow-hidden transition-all"
+                  >
+                    <div class="aspect-square relative bg-gradient-to-br ${book.coverGradient} p-1.5 flex flex-col justify-between text-white overflow-hidden">
+                      ${renderCoverBg(book)}
+                      <div class="book-spine absolute inset-0 pointer-events-none"></div>
+                      <div class="relative z-10 flex items-center justify-between gap-0.5">
+                        <span class="px-1 py-0.5 rounded bg-black/50 text-[8px] font-bold leading-none">${escapeHtml(label)}</span>
+                        ${locked ? '<span class="px-1 py-0.5 rounded bg-amber-300 text-stone-950 text-[8px] font-bold leading-none">🔒</span>' : `<span class="px-1 py-0.5 rounded bg-black/50 text-amber-300 text-[8px] font-bold leading-none tabular-nums">${overall}%</span>`}
+                      </div>
+                      <p class="relative z-10 font-serif-kr text-[10px] font-bold leading-tight line-clamp-2 drop-shadow-sm">${escapeHtml(book.title)}</p>
+                    </div>
+                    <div class="px-1.5 py-1">
+                      <p class="text-[10.5px] font-bold text-amber-50 truncate group-hover:text-amber-300 transition-colors leading-tight">${escapeHtml(book.title)}</p>
+                      <p class="text-[9px] text-amber-200/65 truncate leading-tight">${escapeHtml(label)} · ${overall}%</p>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
       }
 
       const [bookId, prog] = entries[0];
@@ -2297,6 +2507,7 @@
       banner.innerHTML = `
         <div onclick="tryOpenChapter('${book.id}', ${chIdx}, ${prog.scrollPercent || 0})" class="cursor-pointer group rounded-xl bg-white border border-stone-200/90 px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center gap-3 sm:gap-4 shadow-sm hover:shadow-md transition-all">
           <div class="w-10 sm:w-11 aspect-[3/4] rounded-md bg-gradient-to-br ${book.coverGradient} relative overflow-hidden shrink-0 shadow-sm">
+            ${renderCoverBg(book)}
             <div class="book-spine absolute inset-0"></div>
           </div>
           <div class="flex-1 min-w-0">
@@ -2323,6 +2534,7 @@
 
     function renderLibrary() {
       renderContinueBanner();
+      renderWeeklyVoteSection();
       const grid = document.getElementById('books-grid');
       const empty = document.getElementById('empty-state');
       const countText = document.getElementById('book-count-text');
@@ -2358,6 +2570,7 @@
         return `
           <div onclick="openDetailModal('${book.id}')" class="rune-card group cursor-pointer flex flex-col rounded-xl overflow-hidden hover:-translate-y-0.5 transition-all duration-200">
             <div class="runebook-cover relative bg-gradient-to-br ${book.coverGradient} p-2.5 sm:p-3 flex flex-col justify-between text-white overflow-hidden">
+              ${renderCoverBg(book)}
               <div class="book-spine absolute inset-0 pointer-events-none"></div>
 
               <!-- 상단 배지 -->
@@ -2420,6 +2633,7 @@
       body.innerHTML = `
         <div class="flex flex-col sm:flex-row gap-5 sm:gap-6 mb-7">
           <div class="w-28 sm:w-36 aspect-square rounded-xl bg-gradient-to-br ${book.coverGradient} relative overflow-hidden shrink-0 shadow-md mx-auto sm:mx-0">
+            ${renderCoverBg(book)}
             <div class="book-spine absolute inset-0"></div>
           </div>
           <div class="flex-1 text-center sm:text-left min-w-0">
@@ -2563,7 +2777,7 @@
                 <div class="bg-white rounded-xl border border-stone-200/80 p-3.5 shadow-sm space-y-2.5">
                   <div class="flex items-start justify-between gap-2">
                     <div class="flex items-center gap-2 flex-wrap">
-                      <span class="w-7 h-7 rounded-full ${isGemini ? 'bg-indigo-950 text-amber-300' : 'bg-stone-900 text-amber-300'} flex items-center justify-center text-[11px] font-bold shrink-0">${avatarInitial}</span>
+                      ${renderSmallAvatarHtml(r.author, 'w-7 h-7', 'text-[11px]')}
                       <button
                         onclick="openUserProfile('${escapeHtml(r.author)}', event)"
                         class="text-xs font-bold text-stone-900 hover:text-amber-700 hover:underline transition-colors"
@@ -2577,35 +2791,64 @@
                         답글
                       </button>
                       ${isMine ? `
+                        <button type="button" onclick="toggleEditReviewForm('${r.id}')" class="text-[11px] text-stone-500 hover:text-amber-700 font-medium px-1.5 py-0.5 rounded hover:bg-amber-50 transition-colors">
+                          수정
+                        </button>
                         <button onclick="deleteReview('${book.id}', '${r.id}')" class="text-[11px] text-stone-400 hover:text-red-600 font-medium px-1.5 py-0.5 rounded hover:bg-red-50 transition-colors">
                           삭제
                         </button>
                       ` : ''}
                     </div>
                   </div>
-                  <p class="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-line pl-9">${escapeHtml(r.text)}</p>
+                  <p id="review-text-${r.id}" class="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-line pl-9">${escapeHtml(r.text)}</p>
+                  ${isMine ? `
+                    <form id="edit-review-form-${r.id}" onsubmit="handleEditReview(event, '${book.id}', '${r.id}')" class="hidden ml-9 space-y-2 pt-1">
+                      <textarea
+                        id="edit-review-input-${r.id}"
+                        rows="2"
+                        class="w-full px-3 py-2 rounded-lg border border-stone-300 bg-stone-50 focus:bg-white text-stone-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-stone-900 resize-none"
+                      >${escapeHtml(r.text)}</textarea>
+                      <div class="flex items-center justify-end gap-1.5">
+                        <button type="button" onclick="toggleEditReviewForm('${r.id}', false)" class="px-2.5 py-1 rounded-lg border border-stone-200 text-stone-600 text-[11px] font-medium hover:bg-stone-100">취소</button>
+                        <button type="submit" class="px-3 py-1 rounded-lg bg-stone-900 text-white text-[11px] font-bold hover:bg-stone-800">저장</button>
+                      </div>
+                    </form>
+                  ` : ''}
 
                   ${replies.length > 0 ? `
                     <div class="ml-9 space-y-2 pt-1 border-l-2 border-stone-200 pl-3">
                       ${replies.map(rep => {
                         const isRepMine = isLoggedIn() && (rep.author || '').toLowerCase() === currentUser.toLowerCase();
-                        const repInitial = escapeHtml((rep.author || '?').slice(0, 1).toUpperCase());
-                        const isRepGemini = (rep.author || '').toLowerCase() === 'gemini';
                         return `
-                          <div class="bg-stone-50 rounded-lg p-2.5 border border-stone-200/70">
-                            <div class="flex items-center justify-between gap-2 mb-1">
+                          <div class="bg-stone-50 rounded-lg p-2.5 border border-stone-200/70 space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
                               <div class="flex items-center gap-1.5">
-                                <span class="w-5 h-5 rounded-full ${isRepGemini ? 'bg-indigo-950 text-amber-300' : 'bg-stone-800 text-amber-300'} flex items-center justify-center text-[9px] font-bold shrink-0">${repInitial}</span>
+                                ${renderSmallAvatarHtml(rep.author, 'w-5 h-5', 'text-[9px]')}
                                 <button
                                   onclick="openUserProfile('${escapeHtml(rep.author)}', event)"
                                   class="text-[11px] font-bold text-stone-800 hover:text-amber-700 hover:underline transition-colors"
                                 >${escapeHtml(rep.author)}</button>
                               </div>
                               ${isRepMine ? `
-                                <button onclick="deleteReply('${book.id}', '${r.id}', '${rep.id}')" class="text-[10px] text-stone-400 hover:text-red-600 font-medium">삭제</button>
+                                <div class="flex items-center gap-1.5">
+                                  <button type="button" onclick="toggleEditReplyForm('${rep.id}')" class="text-[10px] text-stone-500 hover:text-amber-700 font-medium">수정</button>
+                                  <button onclick="deleteReply('${book.id}', '${r.id}', '${rep.id}')" class="text-[10px] text-stone-400 hover:text-red-600 font-medium">삭제</button>
+                                </div>
                               ` : ''}
                             </div>
-                            <p class="text-xs text-stone-700 leading-relaxed whitespace-pre-line pl-6">${escapeHtml(rep.text)}</p>
+                            <p id="reply-text-${rep.id}" class="text-xs text-stone-700 leading-relaxed whitespace-pre-line pl-6">${escapeHtml(rep.text)}</p>
+                            ${isRepMine ? `
+                              <form id="edit-reply-form-${rep.id}" onsubmit="handleEditReply(event, '${book.id}', '${r.id}', '${rep.id}')" class="hidden pl-6 flex items-center gap-1.5">
+                                <input
+                                  id="edit-reply-input-${rep.id}"
+                                  type="text"
+                                  value="${escapeHtml(rep.text)}"
+                                  class="flex-1 px-2.5 py-1 rounded-lg border border-stone-300 bg-white text-stone-900 text-xs focus:outline-none focus:ring-2 focus:ring-stone-900"
+                                />
+                                <button type="button" onclick="toggleEditReplyForm('${rep.id}', false)" class="px-2 py-1 rounded-lg border border-stone-200 text-stone-600 text-[10px] font-medium hover:bg-stone-100 shrink-0">취소</button>
+                                <button type="submit" class="px-2.5 py-1 rounded-lg bg-stone-900 text-white text-[10px] font-bold hover:bg-stone-800 shrink-0">저장</button>
+                              </form>
+                            ` : ''}
                           </div>
                         `;
                       }).join('')}
@@ -2681,6 +2924,72 @@
         const input = document.getElementById(`reply-input-${reviewId}`);
         if (input) input.focus();
       }
+    }
+
+    function toggleEditReviewForm(reviewId, force = null) {
+      const form = document.getElementById(`edit-review-form-${reviewId}`);
+      const textEl = document.getElementById(`review-text-${reviewId}`);
+      if (!form) return;
+      const show = force !== null ? force : form.classList.contains('hidden');
+      form.classList.toggle('hidden', !show);
+      if (textEl) textEl.classList.toggle('hidden', show);
+      if (show) {
+        const input = document.getElementById(`edit-review-input-${reviewId}`);
+        if (input) input.focus();
+      }
+    }
+
+    function handleEditReview(e, bookId, reviewId) {
+      e.preventDefault();
+      if (!isLoggedIn() || !reviewsMap[bookId]) return;
+      const input = document.getElementById(`edit-review-input-${reviewId}`);
+      const nextText = (input?.value || '').trim();
+      if (!nextText) {
+        showToast('댓글 내용을 입력해 주세요.');
+        input?.focus();
+        return;
+      }
+      const target = reviewsMap[bookId].find(r => r.id === reviewId);
+      if (!target || (target.author || '').toLowerCase() !== currentUser.toLowerCase()) return;
+      target.text = nextText;
+      target.updatedAt = Date.now();
+      saveReviews();
+      openDetailModal(bookId);
+      showToast('댓글이 수정되었습니다.');
+    }
+
+    function toggleEditReplyForm(replyId, force = null) {
+      const form = document.getElementById(`edit-reply-form-${replyId}`);
+      const textEl = document.getElementById(`reply-text-${replyId}`);
+      if (!form) return;
+      const show = force !== null ? force : form.classList.contains('hidden');
+      form.classList.toggle('hidden', !show);
+      if (textEl) textEl.classList.toggle('hidden', show);
+      if (show) {
+        const input = document.getElementById(`edit-reply-input-${replyId}`);
+        if (input) input.focus();
+      }
+    }
+
+    function handleEditReply(e, bookId, reviewId, replyId) {
+      e.preventDefault();
+      if (!isLoggedIn() || !reviewsMap[bookId]) return;
+      const input = document.getElementById(`edit-reply-input-${replyId}`);
+      const nextText = (input?.value || '').trim();
+      if (!nextText) {
+        showToast('답글 내용을 입력해 주세요.');
+        input?.focus();
+        return;
+      }
+      const targetReview = reviewsMap[bookId].find(r => r.id === reviewId);
+      if (!targetReview || !Array.isArray(targetReview.replies)) return;
+      const targetReply = targetReview.replies.find(rep => rep.id === replyId);
+      if (!targetReply || (targetReply.author || '').toLowerCase() !== currentUser.toLowerCase()) return;
+      targetReply.text = nextText;
+      targetReply.updatedAt = Date.now();
+      saveReviews();
+      openDetailModal(bookId);
+      showToast('답글이 수정되었습니다.');
     }
 
     function handleAddReply(e, bookId, reviewId) {
@@ -3010,14 +3319,13 @@
           const locked = isChapterLockedForGuest(book, idx);
           return `
             <button onclick="handleTocChapterClick(${idx})" class="w-full text-left px-3.5 py-3 rounded-xl text-sm transition-all flex items-center justify-between gap-2 ${
-              isCur ? 'font-bold bg-black/5' : 'hover:bg-black/5 opacity-90'
-            }" style="${isCur ? 'color: var(--r-accent);' : ''}">
+              isCur ? 'font-bold bg-black/5' : 'hover:bg-black/5 opacity-85'
+            }">
               <span class="truncate">${escapeHtml(ch.title)}</span>
-              ${locked
-                ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 shrink-0">🔒 로그인</span>'
-                : isCur
-                  ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-black/10 shrink-0">읽는 중</span>'
-                  : ''}
+              <span class="flex items-center gap-1.5 shrink-0">
+                ${locked ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">🔒</span>' : ''}
+                ${isCur ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700">읽는 중</span>' : ''}
+              </span>
             </button>
           `;
         }).join('');
@@ -3129,6 +3437,7 @@
     // ==================== 내 소설 추가 / 회차 추가 / 삭제 ====================
     function openAddNovelModal() {
       if (!isLoggedIn()) return;
+      clearCoverDraft('new');
       document.getElementById('add-novel-author-text').textContent = `작가: ${currentUser}`;
       document.getElementById('add-novel-modal').classList.remove('hidden');
       lucide.createIcons();
@@ -3136,6 +3445,7 @@
     function closeAddNovelModal() {
       document.getElementById('add-novel-modal').classList.add('hidden');
       document.getElementById('add-novel-form').reset();
+      clearCoverDraft('new');
     }
 
     function handleAddNovel(e) {
@@ -3178,6 +3488,7 @@
         author: currentUser,
         genre,
         coverGradient: grads[Math.floor(Math.random() * grads.length)],
+        coverImage: pendingNewCoverDataUrl || '',
         summary: summary || (paragraphs[0] || '').slice(0, 70),
         chapters
       });
@@ -3229,11 +3540,16 @@
       document.getElementById('edit-novel-title').value = book.title;
       document.getElementById('edit-novel-genre').value = book.genre || '판타지';
       document.getElementById('edit-novel-summary').value = book.summary || '';
+      pendingEditCoverDataUrl = book.coverImage || '';
+      const fileInput = document.getElementById('edit-novel-cover-file');
+      if (fileInput) fileInput.value = '';
+      updateCoverPreview('edit', pendingEditCoverDataUrl);
       document.getElementById('edit-novel-modal').classList.remove('hidden');
       lucide.createIcons();
     }
     function closeEditNovelModal() {
       document.getElementById('edit-novel-modal').classList.add('hidden');
+      pendingEditCoverDataUrl = '';
     }
 
     function handleEditNovel(e) {
@@ -3250,6 +3566,7 @@
       book.title = title;
       book.genre = genre;
       book.summary = summary;
+      book.coverImage = pendingEditCoverDataUrl || '';
       saveNovels();
       closeEditNovelModal();
       renderLibrary();
@@ -3260,85 +3577,297 @@
 
     function openEditChapterModal(bookId, chIdx) {
       const book = userNovels.find(b => b.id === bookId);
-      if (!book || !isLoggedIn() || book.author.toLowerCase() !== currentUser.toLowerCase()) return;
-      const ch = book.chapters[chIdx];
-      if (!ch) return;
+      const ch = book?.chapters?.[chIdx];
+      if (!book || !ch || !isLoggedIn() || book.author.toLowerCase() !== currentUser.toLowerCase()) return;
 
-      document.getElementById('edit-ch-book-id').value = bookId;
-      document.getElementById('edit-ch-index').value = chIdx;
-      document.getElementById('edit-ch-book-label').textContent = `${book.title} · 작가: ${book.author}`;
-      document.getElementById('edit-ch-title').value = ch.title;
-      document.getElementById('edit-ch-content').value = (ch.paragraphs || []).join('\n\n');
-      document.getElementById('edit-chapter-modal').classList.remove('hidden');
-      lucide.createIcons();
+      const modal = document.getElementById('edit-chapter-modal');
+      if (modal) {
+        document.getElementById('edit-ch-book-id').value = bookId;
+        document.getElementById('edit-ch-index').value = chIdx;
+        document.getElementById('edit-ch-title').value = ch.title || '';
+        document.getElementById('edit-ch-content').value = (ch.paragraphs || []).join('\n\n');
+        modal.classList.remove('hidden');
+        return;
+      }
+
+      // 전용 모달이 없는 경우 새 회차 추가 모달을 재사용하거나 토스트 안내
+      showToast('회차 수정 모달을 열 수 없습니다.');
     }
+
     function closeEditChapterModal() {
-      document.getElementById('edit-chapter-modal').classList.add('hidden');
+      const modal = document.getElementById('edit-chapter-modal');
+      if (modal) modal.classList.add('hidden');
+      const editNovelModal = document.getElementById('edit-novel-modal');
+      if (editNovelModal) editNovelModal.classList.add('hidden');
     }
 
     function handleEditChapter(e) {
       e.preventDefault();
-      const bookId = document.getElementById('edit-ch-book-id').value;
-      const chIdx = Number(document.getElementById('edit-ch-index').value);
+      const bookId = document.getElementById('edit-ch-book-id')?.value;
+      const chIdx = parseInt(document.getElementById('edit-ch-index')?.value, 10);
+      const title = document.getElementById('edit-ch-title')?.value.trim();
+      const raw = document.getElementById('edit-ch-content')?.value.trim();
       const book = userNovels.find(b => b.id === bookId);
-      if (!book || !isLoggedIn() || book.author.toLowerCase() !== currentUser.toLowerCase()) return;
-      const ch = book.chapters[chIdx];
-      if (!ch) return;
+      if (!book || !Number.isInteger(chIdx) || !book.chapters[chIdx] || !title || !raw) return;
 
-      const title = document.getElementById('edit-ch-title').value.trim();
-      const raw = document.getElementById('edit-ch-content').value.trim();
-      if (!title || !raw) return;
-
-      ch.title = title;
-      ch.paragraphs = raw.split(/\n+/).map(p => p.trim()).filter(Boolean);
+      book.chapters[chIdx].title = title;
+      book.chapters[chIdx].paragraphs = raw.split(/\n+/).map(p => p.trim()).filter(Boolean);
       saveNovels();
       closeEditChapterModal();
       renderLibrary();
       if (currentView === 'mypage') renderMyPage();
       openDetailModal(bookId);
-      if (!document.getElementById('reader-view').classList.contains('hidden') && activeBookId === bookId && activeChapterIndex === chIdx) {
-        renderReaderChapter(0);
-      }
       showToast(`'${title}' 회차가 수정되었습니다.`);
+    }
+
+    let pendingConfirmCallback = null;
+    function openConfirmModal(desc, onConfirm) {
+      pendingConfirmCallback = onConfirm;
+      document.getElementById('confirm-modal-desc').textContent = desc;
+      const okBtn = document.getElementById('confirm-modal-ok-btn');
+      okBtn.onclick = () => {
+        const cb = pendingConfirmCallback;
+        closeConfirmModal();
+        if (typeof cb === 'function') cb();
+      };
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      pendingConfirmCallback = null;
+      document.getElementById('confirm-modal').classList.add('hidden');
     }
 
     function requestDeleteNovel(bookId) {
       const book = userNovels.find(b => b.id === bookId);
       if (!book || !isLoggedIn() || book.author.toLowerCase() !== currentUser.toLowerCase()) return;
-      document.getElementById('confirm-modal-desc').textContent = `'${book.title}' 작품과 모든 회차를 삭제할까요? 삭제 후 복구할 수 없습니다.`;
-      document.getElementById('confirm-modal-ok-btn').onclick = () => {
+
+      openConfirmModal(`'${book.title}' 작품이 영구 삭제됩니다. 계속할까요?`, () => {
         userNovels = userNovels.filter(b => b.id !== bookId);
         delete progressMap[bookId];
         delete bookmarksMap[bookId];
+        delete reviewsMap[bookId];
         saveNovels();
         saveProgress();
         saveBookmarks();
-        closeConfirmModal();
+        saveReviews();
         closeDetailModal();
         renderLibrary();
         if (currentView === 'mypage') renderMyPage();
         showToast(`'${book.title}' 작품이 삭제되었습니다.`);
-      };
-      document.getElementById('confirm-modal').classList.remove('hidden');
+      });
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const msg = document.getElementById('toast-msg');
+      if (!toast || !msg) return;
+      msg.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2400);
+    }
+
+    function renderWeeklyVoteSection() {
+      const popupSection = document.getElementById('weekly-vote-popup-section');
+      const rankingSection = document.getElementById('weekly-ranking-section');
+      if (!popupSection || !rankingSection) return;
+
+      const candidates = getAllBooks().slice(0, 4);
+      if (candidates.length === 0) {
+        popupSection.classList.add('hidden');
+        rankingSection.classList.add('hidden');
+        return;
+      }
+
+      const totalVotes = candidates.reduce((sum, b) => sum + (Number(voteState.counts[b.id]) || 0), 0);
+      const activeChoice = pendingWeeklyVoteId || voteState.userChoice || '';
+
+      if (!weeklyVoteDismissed) {
+        popupSection.classList.remove('hidden');
+        popupSection.innerHTML = `
+          <div class="rounded-2xl bg-[#fefbe8] text-stone-900 border border-amber-300/90 p-4 sm:p-5 shadow-lg">
+            <div class="flex items-start justify-between gap-3 mb-3">
+              <div>
+                <div class="flex items-center gap-1.5 text-amber-800 text-xs font-bold">
+                  <i data-lucide="flame" class="w-4 h-4 text-amber-600"></i>
+                  <span>주간 투표 팝업</span>
+                </div>
+                <h2 class="text-sm sm:text-base font-bold text-stone-900 mt-0.5">이번 주 가장 기대되는 작품을 선택하고 제출하세요</h2>
+              </div>
+              <button
+                type="button"
+                onclick="dismissWeeklyVotePopup()"
+                class="p-1.5 rounded-lg hover:bg-amber-200/60 text-stone-600 transition-colors"
+                title="닫기"
+              >
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-4">
+              ${candidates.map(book => {
+                const count = Number(voteState.counts[book.id]) || 0;
+                const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+                const isSelected = activeChoice === book.id;
+                return `
+                  <button
+                    type="button"
+                    onclick="selectWeeklyVoteCandidate('${book.id}')"
+                    class="text-left p-3 rounded-xl border transition-all ${
+                      isSelected
+                        ? 'bg-stone-900 border-stone-900 text-amber-200 shadow-sm'
+                        : 'bg-white border-amber-200 hover:border-amber-400 text-stone-900'
+                    }"
+                  >
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                      <span class="text-xs font-bold truncate">${escapeHtml(book.title)}</span>
+                      <span class="text-[11px] font-bold ${isSelected ? 'text-amber-300' : 'text-amber-700'} shrink-0 tabular-nums">${pct}%</span>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] ${isSelected ? 'text-stone-300' : 'text-stone-500'} mb-1.5">
+                      <span class="truncate">작가: ${escapeHtml(book.author)}</span>
+                      <span class="tabular-nums">${count}표</span>
+                    </div>
+                    <div class="w-full h-1.5 rounded-full ${isSelected ? 'bg-white/20' : 'bg-stone-200'} overflow-hidden">
+                      <div class="h-full ${isSelected ? 'bg-amber-400' : 'bg-amber-600'} rounded-full transition-all" style="width: ${pct}%"></div>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs text-stone-600">
+                ${voteState.userChoice ? `현재 투표 완료: <strong>${escapeHtml((getAllBooks().find(b => b.id === voteState.userChoice)?.title) || '')}</strong>` : '작품을 1편 선택해 주세요.'}
+              </span>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  onclick="dismissWeeklyVotePopup()"
+                  class="px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-stone-700 text-xs font-semibold transition-colors"
+                >
+                  나중에
+                </button>
+                <button
+                  type="button"
+                  onclick="submitWeeklyVotePopup()"
+                  class="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-xs font-bold transition-colors shadow-sm"
+                >
+                  제출
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        popupSection.classList.add('hidden');
+        popupSection.innerHTML = '';
+      }
+
+      rankingSection.classList.remove('hidden');
+      rankingSection.innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
+          <div class="flex items-center gap-1.5">
+            <i data-lucide="trophy" class="w-4 h-4 text-amber-300"></i>
+            <h3 class="text-xs sm:text-sm font-bold text-amber-100">주간 랭킹 TOP 5</h3>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <span class="text-[10px] text-amber-200/60 tabular-nums">총 ${totalVotes}표</span>
+            ${weeklyVoteDismissed ? `
+              <button
+                type="button"
+                onclick="reopenWeeklyVotePopup()"
+                class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[11px] font-bold transition-colors"
+              >
+                투표하기
+              </button>
+            ` : ''}
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          ${getAllBooks()
+            .map(book => ({ book, count: Number(voteState.counts[book.id]) || 0 }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 5)
+            .map((item, idx) => {
+              const rank = idx + 1;
+              const badgeStyle = rank === 1
+                ? 'bg-amber-400 text-stone-950'
+                : rank === 2
+                  ? 'bg-stone-200 text-stone-900'
+                  : rank === 3
+                    ? 'bg-amber-700/80 text-amber-100'
+                    : 'bg-white/10 text-amber-200';
+              return `
+                <button
+                  type="button"
+                  onclick="openDetailModal('${item.book.id}')"
+                  class="text-left px-3 py-2 rounded-xl bg-black/25 hover:bg-black/35 border border-amber-300/15 flex items-center gap-2.5 transition-colors"
+                >
+                  <span class="w-5 h-5 rounded-full ${badgeStyle} text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums">${rank}</span>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-xs font-bold text-amber-50 truncate">${escapeHtml(item.book.title)}</p>
+                    <p class="text-[10px] text-amber-200/65 tabular-nums">${item.count}표</p>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+        </div>
+      `;
+    }
+
+    function selectWeeklyVoteCandidate(bookId) {
+      pendingWeeklyVoteId = bookId;
+      renderWeeklyVoteSection();
       lucide.createIcons();
     }
 
-    function closeConfirmModal() {
-      document.getElementById('confirm-modal').classList.add('hidden');
+    function dismissWeeklyVotePopup() {
+      pendingWeeklyVoteId = '';
+      weeklyVoteDismissed = true;
+      renderWeeklyVoteSection();
+      lucide.createIcons();
     }
 
-    // ==================== 유틸리티 ====================
-    let toastTimer = null;
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      document.getElementById('toast-msg').textContent = msg;
-      t.classList.remove('opacity-0', 'translate-y-2');
-      t.classList.add('opacity-100', 'translate-y-0');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        t.classList.remove('opacity-100', 'translate-y-0');
-        t.classList.add('opacity-0', 'translate-y-2');
-      }, 2500);
+    function reopenWeeklyVotePopup() {
+      pendingWeeklyVoteId = voteState.userChoice || '';
+      weeklyVoteDismissed = false;
+      renderWeeklyVoteSection();
+      lucide.createIcons();
+    }
+
+    function submitWeeklyVotePopup() {
+      const bookId = pendingWeeklyVoteId || voteState.userChoice;
+      const book = getAllBooks().find(b => b.id === bookId);
+      if (!book) {
+        showToast('투표할 작품을 먼저 선택해 주세요.');
+        return;
+      }
+
+      if (voteState.userChoice && voteState.userChoice !== bookId) {
+        const prevId = voteState.userChoice;
+        voteState.counts[prevId] = Math.max(0, (Number(voteState.counts[prevId]) || 0) - 1);
+      }
+      if (voteState.userChoice !== bookId) {
+        voteState.counts[bookId] = (Number(voteState.counts[bookId]) || 0) + 1;
+      }
+      voteState.userChoice = bookId;
+      pendingWeeklyVoteId = '';
+      weeklyVoteDismissed = true;
+      saveVotes();
+      renderWeeklyVoteSection();
+      lucide.createIcons();
+      showToast(`'${book.title}' 투표가 제출되었습니다!`);
+    }
+
+    function handleWeeklyVote(bookId) {
+      pendingWeeklyVoteId = bookId;
+      submitWeeklyVotePopup();
     }
 
     function escapeHtml(str) {
