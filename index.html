@@ -2234,6 +2234,17 @@
       return Math.min(100, Math.round((p.chapterIndex * weight) + ((p.scrollPercent || 0) * weight / 100)));
     }
 
+    function formatChapterLabel(book, chIdx) {
+      const ch = book?.chapters?.[chIdx];
+      const title = (ch?.title || '').trim();
+      const hasPrologue = Boolean(book?.chapters?.[0]?.isPrologue || /프롤로그|prologue/i.test(book?.chapters?.[0]?.title || ''));
+      if (chIdx === 0 && (ch?.isPrologue || /프롤로그|prologue/i.test(title))) {
+        return '프롤로그';
+      }
+      const epNum = hasPrologue ? chIdx : chIdx + 1;
+      return `${epNum}화`;
+    }
+
     function renderContinueBanner() {
       const banner = document.getElementById('continue-banner');
       const all = getAllBooks();
@@ -2371,6 +2382,7 @@
       const prog = progressMap[bookId];
       const hasProg = Boolean(prog);
       const resumeIdx = prog ? Math.min(prog.chapterIndex || 0, book.chapters.length - 1) : 0;
+      const resumeLabel = formatChapterLabel(book, resumeIdx);
       const isOwner = !book.isSample && isLoggedIn() && book.author.toLowerCase() === currentUser.toLowerCase();
       const stats = getBookRatingStats(bookId);
       const reviews = getBookReviews(bookId);
@@ -2405,7 +2417,7 @@
               </button>
               ${hasProg ? `
                 <button onclick="tryOpenChapter('${book.id}', ${resumeIdx}, ${prog.scrollPercent || 0})" class="px-4 py-2.5 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 text-stone-800 text-xs sm:text-sm font-semibold transition-all">
-                  이어 읽기 (${resumeIdx + 1}화)
+                  이어 읽기 (${escapeHtml(resumeLabel)})
                 </button>
               ` : ''}
               <button onclick="document.getElementById('detail-reviews-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })" class="px-3.5 py-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs sm:text-sm font-semibold transition-all">
@@ -3031,7 +3043,7 @@
       if (prologueRaw) {
         const prologueParagraphs = prologueRaw.split(/\n+/).map(p => p.trim()).filter(Boolean);
         if (prologueParagraphs.length > 0) {
-          chapters.push({ title: prologueTitle, paragraphs: prologueParagraphs });
+          chapters.push({ title: prologueTitle, paragraphs: prologueParagraphs, isPrologue: true });
         }
       }
       chapters.push({ title: chTitle, paragraphs });
