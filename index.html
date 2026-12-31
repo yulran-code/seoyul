@@ -817,7 +817,13 @@
             </div>
             <div class="flex-1 min-w-0 space-y-1.5">
               <input type="file" id="edit-novel-cover-file" accept="image/*" onchange="handleCoverFileChange(event, 'edit')" class="block w-full text-xs text-stone-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-stone-300 file:bg-stone-50 file:text-stone-800 file:font-semibold hover:file:bg-stone-100">
-              <button type="button" onclick="clearCoverDraft('edit')" class="text-[11px] text-stone-500 hover:text-stone-800 underline">기본 표지로 복원</button>
+              <div class="flex items-center gap-3 flex-wrap">
+                <button type="button" onclick="clearCoverDraft('edit')" class="text-[11px] text-stone-500 hover:text-stone-800 underline">기본 표지로 복원</button>
+                <button type="button" onclick="loadCoverFromFirebase(document.getElementById('edit-novel-id').value)" class="text-[11px] text-amber-700 hover:text-amber-900 font-semibold underline inline-flex items-center gap-1">
+                  <i data-lucide="cloud-download" class="w-3 h-3"></i>
+                  <span>파이어베이스에서 표지 가져오기</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -3960,6 +3966,9 @@
       const summary = fromEditModal
         ? (document.getElementById('edit-novel-summary')?.value.trim() || '')
         : (book.summary || '');
+      const coverImage = fromEditModal
+        ? (pendingEditCoverDataUrl || '')
+        : (book.coverImage || '');
 
       const safeKey = encodeURIComponent(String(book.id).replace(/[.#$[\]/]/g, '_'));
       const payload = {
@@ -3969,6 +3978,7 @@
         genre,
         summary,
         coverGradient: book.coverGradient || 'from-slate-800 via-slate-700 to-stone-900',
+        coverImage,
         updatedAt: Date.now(),
         chapters: (Array.isArray(book.chapters) ? book.chapters : []).map((ch, idx) => ({
           index: idx,
@@ -3985,6 +3995,25 @@
       } catch (err) {
         console.error('Firebase novel upload error:', err);
         showToast('파이어베이스 업로드 실패: DB 주소 또는 규칙을 확인해 주세요.');
+      }
+    }
+
+    async function loadCoverFromFirebase(bookId) {
+      if (!bookId) return;
+      const safeKey = encodeURIComponent(String(bookId).replace(/[.#$[\]/]/g, '_'));
+      try {
+        showToast('파이어베이스에서 표지를 가져오는 중...');
+        const coverImage = await fbGetJson(`runebook/novels/${safeKey}/coverImage`);
+        if (typeof coverImage === 'string' && coverImage.trim()) {
+          pendingEditCoverDataUrl = coverImage;
+          updateCoverPreview('edit', coverImage);
+          showToast('파이어베이스에서 표지를 가져왔습니다! 수정 저장을 눌러 반영하세요.');
+        } else {
+          showToast('파이어베이스에 저장된 표지 이미지가 없습니다.');
+        }
+      } catch (err) {
+        console.error('Firebase cover load error:', err);
+        showToast('표지 이미지를 가져오지 못했습니다.');
       }
     }
 
