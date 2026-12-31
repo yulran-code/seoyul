@@ -1439,6 +1439,7 @@
       renderWeeklyVoteSection();
       renderGenreTabs();
       renderLibrary();
+      loadNovelsFromFirebase();
 
       const scroller = document.getElementById('reader-scroll-container');
       if (scroller) {
@@ -4019,6 +4020,85 @@
       } catch (err) {
         console.error('Firebase chapter upload error:', err);
         showToast('파이어베이스 업로드 실패: DB 주소 또는 규칙을 확인해 주세요.');
+      }
+    }
+
+    async function fbGetJson(path) {
+      const res = await fetch(`${FIREBASE_DB_URL}/${path}.json`);
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`HTTP ${res.status}${errText ? `: ${errText}` : ''}`);
+      }
+      return res.json();
+    }
+
+    async function loadNovelsFromFirebase() {
+      try {
+        const data = await fbGetJson('runebook/novels');
+        if (!data || typeof data !== 'object') return;
+
+        const remoteNovels = Object.entries(data)
+          .filter(([, val]) => val && typeof val === 'object')
+          .map(([key, val]) => {
+            const rawChapters = Array.isArray(val.chapters)
+              ? val.chapters
+              : (val.chapters && typeof val.chapters === 'object'
+                  ? Object.keys(val.chapters)
+                      .sort((a, b) => Number(a) - Number(b))
+                      .map(k => val.chapters[k])
+                  : []);
+            const chapters = rawChapters
+              .filter(Boolean)
+              .map((ch, idx) => ({
+                title: ch.title || `${idx + 1}화`,
+                isPrologue: Boolean(ch.isPrologue),
+                paragraphs: Array.isArray(ch.paragraphs)
+                  ? ch.paragraphs
+                  : (ch.paragraphs && typeof ch.paragraphs === 'object'
+                      ? Object.keys(ch.paragraphs)
+                          .sort((a, b) => Number(a) - Number(b))
+                          .map(k => ch.paragraphs[k])
+                      : [])
+              }));
+
+            return {
+              id: val.id || decodeURIComponent(key),
+              isSample: false,
+              title: val.title || '제목 없음',
+              author: val.author || '작가 미상',
+              genre: val.genre || '판타지',
+              coverGradient: val.coverGradient || 'from-slate-800 via-slate-700 to-stone-900',
+              coverImage: val.coverImage || '',
+              summary: val.summary || '',
+              updatedAt: Number(val.updatedAt) || 0,
+              chapters
+            };
+          })
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+        if (remoteNovels.length === 0) return;
+
+        const mergedById = new Map();
+        userNovels.forEach(n => {
+          if (n && n.id) mergedById.set(n.id, n);
+        });
+        remoteNovels.forEach(rn => {
+          const local = mergedById.get(rn.id);
+          mergedById.set(rn.id, {
+            ...rn,
+            coverImage: rn.coverImage || (local && local.coverImage) || ''
+          });
+        });
+
+        userNovels = Array.from(mergedById.values());
+        saveNovels();
+        renderLibrary();
+        if (currentView === 'mypage') renderMyPage();
+        if (!document.getElementById('detail-modal').classList.contains('hidden') && activeBookId) {
+          openDetailModal(activeBookId);
+        }
+      } catch (err) {
+        console.error('Firebase novels load error:', err);
       }
     }
 
