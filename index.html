@@ -885,6 +885,54 @@
   </div>
 
 
+  <!-- Firebase Realtime Database (v11 모듈) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getDatabase,
+      ref,
+      set,
+      get,
+      update,
+      remove,
+      onValue,
+      runTransaction
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDJ6smkPMnWV4nRzWKqmCIAm2xfJ6F92HQ",
+      authDomain: "runebook-224c8.firebaseapp.com",
+      databaseURL: "https://runebook-224c8-default-rtdb.firebaseio.com",
+      projectId: "runebook-224c8",
+      storageBucket: "runebook-224c8.firebasestorage.app",
+      messagingSenderId: "743955887725",
+      appId: "1:743955887725:web:c10a4fce06b1b72dad7164"
+    };
+
+    try {
+      const app = initializeApp(firebaseConfig);
+      const db = getDatabase(app);
+      window.__runebookFb = {
+        db,
+        set: (path, value) => set(ref(db, path), value),
+        get: (path) => get(ref(db, path)),
+        update: (path, value) => update(ref(db, path), value),
+        remove: (path) => remove(ref(db, path)),
+        onValue: (path, cb, errCb) => onValue(ref(db, path), cb, errCb),
+        adjustCount: (path, delta) => runTransaction(ref(db, path), (curr) => {
+          const next = (Number(curr) || 0) + delta;
+          return next < 0 ? 0 : next;
+        })
+      };
+      if (typeof window.__initFirebaseSync === 'function') {
+        window.__initFirebaseSync();
+      }
+    } catch (err) {
+      console.error('Firebase 초기화 실패:', err);
+    }
+  </script>
+
+
   <script>
     // ==================== 저장소 키 (runebook_v4_ 새 키 + 메모리 폴백) ====================
     const KEYS = {
@@ -1281,6 +1329,444 @@
     function saveVotes() { safeSet(KEYS.VOTES, voteState); }
     function saveSettings() { safeSet(KEYS.SETTINGS, settings); }
 
+    // ==================== Firebase Realtime Database 동기화 ====================
+    let appLoaded = false;
+    let fbSyncStarted = false;
+    let fbSyncReady = false;
+    let fbUsersLoaded = false;
+    let fbChoicesLoaded = false;
+    let fbErrorNotified = false;
+    let fbQueue = [];
+    let voteChoicesMap = {};
+    function fbRun(op, kind = '') {
+      if (!fbSyncReady || !window.__runebookFb) {
+        fbQueue.push({ op, kind });
+        return;
+      }
+      try {
+        const res = op(window.__runebookFb);
+        if (res && typeof res.catch === 'function') {
+          res.catch(err => handleFbError(err));
+        }
+      } catch (err) {
+        handleFbError(err);
+      }
+    }
+
+    async function flushFbQueue(skipVoteAdjust = false) {
+      if (!fbSyncReady || !window.__runebookFb || fbQueue.length === 0) return;
+      const pending = fbQueue.slice();
+      fbQueue = [];
+      await Promise.allSettled(pending.map(async (item) => {
+        if (skipVoteAdjust && item.kind === 'voteAdjust') return;
+        try {
+          await item.op(window.__runebookFb);
+        } catch (err) {
+          handleFbError(err);
+        }
+      }));
+    }
+
+    function cleanForRtdb(val) {
+      return JSON.parse(JSON.stringify(val));
+    }
+
+    function handleFbError(err) {
+      console.error('Firebase 오류:', err);
+      if (!fbErrorNotified) {
+        fbErrorNotified = true;
+        showToast('Firebase 연결 또는 권한 설정을 확인해 주세요.');
+      }
+    }
+
+    function fbRun(op) {
+      if (!fbSyncReady || !window.__runebookFb) {
+        fbQueue.push(op);
+        return;
+      }
+      try {
+        const res = op(window.__runebookFb);
+        if (res && typeof res.catch === 'function') {
+          res.catch(err => handleFbError(err));
+        }
+      } catch (err) {
+        handleFbError(err);
+      }
+    }
+
+    function flushFbQueue() {
+      if (!fbSyncReady || !window.__runebookFb || fbQueue.length === 0) return;
+      const pending = fbQueue.slice();
+      fbQueue = [];
+      pending.forEach(op => fbRun(op));
+    }
+
+    function normalizeNovelFromRtdb(raw) {
+      if (!raw || typeof raw !== 'object' || !raw.id) return null;
+      const chaptersRaw = Array.isArray(raw.chapters)
+        ? raw.chapters
+        : (raw.chapters && typeof raw.chapters === 'object' ? Object.values(raw.chapters) : []);
+      const chapters = chaptersRaw
+        .filter(Boolean)
+        .map(ch => ({
+          ...ch,
+          title: String(ch.title || ''),
+          paragraphs: Array.isArray(ch.paragraphs)
+            ? ch.paragraphs.map(p => String(p))
+            : (ch.paragraphs && typeof ch.paragraphs === 'object' ? Object.values(ch.paragraphs).map(p => String(p)) : [])
+        }));
+      return {
+        ...raw,
+        isSample: false,
+        title: String(raw.title || ''),
+        author: String(raw.author || ''),
+        genre: String(raw.genre || '판타지'),
+        coverGradient: String(raw.coverGradient || 'from-slate-800 via-slate-700 to-stone-900'),
+        coverImage: typeof raw.coverImage === 'string' ? raw.coverImage : '',
+        summary: String(raw.summary || ''),
+        chapters,
+        createdAt: Number(raw.createdAt) || Number(String(raw.id).replace(/\D/g, '')) || 0
+      };
+    }
+
+    function normalizeReviewFromRtdb(raw) {
+      if (!raw || typeof raw !== 'object' || !raw.id) return null;
+      const repliesRaw = Array.isArray(raw.replies)
+        ? raw.replies
+        : (raw.replies && typeof raw.replies === 'object' ? Object.values(raw.replies) : []);
+      const replies = repliesRaw
+        .filter(rep => rep && typeof rep === 'object' && rep.id)
+        .map(rep => ({
+          ...rep,
+          id: String(rep.id),
+          author: String(rep.author || ''),
+          text: String(rep.text || ''),
+          createdAt: Number(rep.createdAt) || 0
+        }))
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      return {
+        ...raw,
+        id: String(raw.id),
+        author: String(raw.author || ''),
+        rating: Number(raw.rating) || 5,
+        text: String(raw.text || ''),
+        replies,
+        createdAt: Number(raw.createdAt) || 0
+      };
+    }
+
+    function serializeReviewForRtdb(r) {
+      const repliesObj = {};
+      if (Array.isArray(r.replies)) {
+        r.replies.forEach(rep => {
+          if (rep && rep.id) repliesObj[toRtdbKey(rep.id)] = cleanForRtdb(rep);
+        });
+      }
+      const copy = { ...r };
+      delete copy.replies;
+      const cleaned = cleanForRtdb(copy);
+      if (Object.keys(repliesObj).length > 0) {
+        cleaned.replies = repliesObj;
+      }
+      return cleaned;
+    }
+
+    function fbSaveNovel(novel) {
+      if (!novel || !novel.id || novel.isSample) return;
+      const data = cleanForRtdb({
+        ...novel,
+        isSample: false,
+        createdAt: Number(novel.createdAt) || Number(String(novel.id).replace(/\D/g, '')) || Date.now()
+      });
+      fbRun(fb => fb.set(`runebook/novels/${toRtdbKey(novel.id)}`, data));
+    }
+
+    function fbDeleteNovel(bookId) {
+      if (!bookId) return;
+      fbRun(fb => fb.remove(`runebook/novels/${toRtdbKey(bookId)}`));
+    }
+
+    function fbSaveUser(nickKey, record) {
+      if (!nickKey || !record) return;
+      fbRun(fb => fb.set(`runebook/users/${toRtdbKey(nickKey)}`, cleanForRtdb(record)));
+    }
+
+    function fbDeleteUser(nickKey) {
+      if (!nickKey) return;
+      fbRun(fb => fb.remove(`runebook/users/${toRtdbKey(nickKey)}`));
+    }
+
+    function fbSaveReview(bookId, review) {
+      if (!bookId || !review || !review.id) return;
+      fbRun(fb => fb.set(`runebook/reviews/${toRtdbKey(bookId)}/${toRtdbKey(review.id)}`, serializeReviewForRtdb(review)));
+    }
+
+    function fbUpdateReviewText(bookId, reviewId, text, updatedAt) {
+      if (!bookId || !reviewId) return;
+      fbRun(fb => fb.update(`runebook/reviews/${toRtdbKey(bookId)}/${toRtdbKey(reviewId)}`, { text, updatedAt }));
+    }
+
+    function fbUpdateReviewAuthor(bookId, reviewId, author) {
+      if (!bookId || !reviewId) return;
+      fbRun(fb => fb.update(`runebook/reviews/${toRtdbKey(bookId)}/${toRtdbKey(reviewId)}`, { author }));
+    }
+
+    function fbDeleteReview(bookId, reviewId) {
+      if (!bookId || !reviewId) return;
+      fbRun(fb => fb.remove(`runebook/reviews/${toRtdbKey(bookId)}/${toRtdbKey(reviewId)}`));
+    }
+
+    function fbDeleteBookReviews(bookId) {
+      if (!bookId) return;
+      fbRun(fb => fb.remove(`runebook/reviews/${toRtdbKey(bookId)}`));
+    }
+
+    function fbSaveReply(bookId, reviewId, reply) {
+      if (!bookId || !reviewId || !reply || !reply.id) return;
+      fbRun(fb => fb.set(`runebook/reviews/${toRtdbKey(bookId)}/${toRtdbKey(reviewId)}/replies/${toRtdbKey(reply.id)}`, cleanForRtdb(reply)));
+    }
+
+    function fbUpdateReplyText(bookId, reviewId, replyId, text, updatedAt) {
+      if (!bookId || !reviewId || !replyId) return;
+      fbRun(fb => fb.update(`runebook/reviews/${toRtdbKey(bookId)}/${toRtdbKey(reviewId)}/replies/${toRtdbKey(replyId)}`, { text, updatedAt }));
+    }
+
+    function fbUpdateReplyAuthor(bookId, reviewId, replyId, author) {
+      if (!bookId || !reviewId || !replyId) return;
+      fbRun(fb => fb.update(`runebook/reviews/${toRtdbKey(bookId)}/${toRtdbKey(reviewId)}/replies/${toRtdbKey(replyId)}`, { author }));
+    }
+
+    function fbDeleteReply(bookId, reviewId, replyId) {
+      if (!bookId || !reviewId || !replyId) return;
+      fbRun(fb => fb.remove(`runebook/reviews/${toRtdbKey(bookId)}/${toRtdbKey(reviewId)}/replies/${toRtdbKey(replyId)}`));
+    }
+
+    function fbAdjustVoteCount(bookId, delta) {
+      if (!bookId || !delta) return;
+      fbRun(fb => fb.adjustCount(`runebook/votes/counts/${toRtdbKey(bookId)}`, delta), 'voteAdjust');
+    }
+
+    function fbSetVoteChoice(nickKey, bookId) {
+      if (!nickKey || !bookId) return;
+      fbRun(fb => fb.set(`runebook/votes/choices/${toRtdbKey(nickKey)}`, String(bookId)));
+    }
+
+    function fbDeleteVoteChoice(nickKey) {
+      if (!nickKey) return;
+      fbRun(fb => fb.remove(`runebook/votes/choices/${toRtdbKey(nickKey)}`));
+    }
+
+    function isEditingInDetailModal() {
+      const modal = document.getElementById('detail-modal');
+      if (!modal || modal.classList.contains('hidden')) return false;
+      const active = document.activeElement;
+      if (active && modal.contains(active) && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+        return true;
+      }
+      const mainInput = document.getElementById('review-text-input');
+      if (mainInput && mainInput.value.trim().length > 0) return true;
+      return Boolean(modal.querySelector('form[id^="reply-form-"]:not(.hidden), form[id^="edit-review-form-"]:not(.hidden), form[id^="edit-reply-form-"]:not(.hidden)'));
+    }
+
+    function isEditingInMyPage() {
+      const view = document.getElementById('mypage-view');
+      if (!view || view.classList.contains('hidden')) return false;
+      const active = document.activeElement;
+      if (active && view.contains(active) && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
+        return true;
+      }
+      const aiRes = document.getElementById('ai-writer-result');
+      return Boolean(aiRes && !aiRes.classList.contains('hidden'));
+    }
+
+    function refreshViewsAfterSync(refreshDetail = false) {
+      renderAuthHeader();
+      renderLibrary();
+      if (currentView === 'mypage' && !isEditingInMyPage()) {
+        renderMyPage();
+      }
+      if (refreshDetail && activeBookId) {
+        const modal = document.getElementById('detail-modal');
+        if (modal && !modal.classList.contains('hidden') && !isEditingInDetailModal()) {
+          const exists = getAllBooks().some(b => b.id === activeBookId);
+          if (exists) {
+            openDetailModal(activeBookId);
+          } else {
+            closeDetailModal();
+            showToast('현재 보던 작품이 삭제되었습니다.');
+          }
+        }
+      }
+    }
+
+    async function migrateLocalDataToFirebaseIfNeeded(fb) {
+      const metaSnap = await fb.get('runebook/meta/initialized');
+      if (metaSnap.val()) return false;
+      const rootSnap = await fb.get('runebook');
+      const root = rootSnap.val();
+      const hasRemote = Boolean(root && (root.novels || root.users || root.reviews || root.votes));
+      if (!hasRemote) {
+        const updates = {};
+        userNovels.forEach(novel => {
+          if (novel && novel.id && !novel.isSample) {
+            updates[`novels/${toRtdbKey(novel.id)}`] = cleanForRtdb({
+              ...novel,
+              isSample: false,
+              createdAt: Number(novel.createdAt) || Number(String(novel.id).replace(/\D/g, '')) || Date.now()
+            });
+          }
+        });
+        Object.entries(users).forEach(([key, rec]) => {
+          if (rec && rec.nickname) {
+            updates[`users/${toRtdbKey(key)}`] = cleanForRtdb(rec);
+          }
+        });
+        Object.entries(reviewsMap).forEach(([bookId, list]) => {
+          if (!Array.isArray(list)) return;
+          list.forEach(r => {
+            if (r && r.id) {
+              updates[`reviews/${toRtdbKey(bookId)}/${toRtdbKey(r.id)}`] = serializeReviewForRtdb(r);
+            }
+          });
+        });
+        if (voteState.counts && typeof voteState.counts === 'object') {
+          Object.entries(voteState.counts).forEach(([bookId, count]) => {
+            const num = Number(count) || 0;
+            if (num > 0) updates[`votes/counts/${toRtdbKey(bookId)}`] = num;
+          });
+        }
+        if (isLoggedIn() && voteState.userChoice) {
+          updates[`votes/choices/${toRtdbKey(currentUser.toLowerCase())}`] = String(voteState.userChoice);
+        }
+        updates['meta/initialized'] = true;
+        await fb.update('runebook', updates);
+        return true;
+      } else {
+        await fb.set('runebook/meta/initialized', true);
+        return false;
+      }
+    }
+
+    async function startFirebaseSync() {
+      if (fbSyncStarted || !appLoaded || !window.__runebookFb) return;
+      fbSyncStarted = true;
+      const fb = window.__runebookFb;
+
+      let seededLocal = false;
+      try {
+        seededLocal = await migrateLocalDataToFirebaseIfNeeded(fb);
+      } catch (err) {
+        handleFbError(err);
+      }
+
+      // 실시간 리스너가 로컬 직후 입력값을 덮어쓰지 않도록 대기 중인 저장 요청을 먼저 전송
+      fbSyncReady = true;
+      await flushFbQueue(seededLocal);
+
+      fb.onValue('runebook/novels', (snap) => {
+        const val = snap.val();
+        const nextNovels = [];
+        if (val && typeof val === 'object') {
+          Object.values(val).forEach(raw => {
+            const normalized = normalizeNovelFromRtdb(raw);
+            if (normalized) nextNovels.push(normalized);
+          });
+          nextNovels.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        }
+        userNovels = nextNovels;
+        saveNovels();
+        refreshViewsAfterSync(true);
+      }, handleFbError);
+
+      fb.onValue('runebook/users', (snap) => {
+        const val = snap.val();
+        const nextUsers = {};
+        if (val && typeof val === 'object') {
+          Object.values(val).forEach(rec => {
+            if (!rec || typeof rec !== 'object' || !rec.nickname) return;
+            nextUsers[String(rec.nickname).toLowerCase()] = {
+              nickname: String(rec.nickname),
+              passwordHash: String(rec.passwordHash || ''),
+              avatarImage: typeof rec.avatarImage === 'string' ? rec.avatarImage : ''
+            };
+          });
+        }
+        users = nextUsers;
+        fbUsersLoaded = true;
+        saveUsers();
+        refreshViewsAfterSync(true);
+      }, handleFbError);
+
+      fb.onValue('runebook/reviews', (snap) => {
+        const val = snap.val();
+        const nextReviews = {};
+        if (val && typeof val === 'object') {
+          Object.entries(val).forEach(([encodedBookId, bucket]) => {
+            let bookId = encodedBookId;
+            try { bookId = decodeURIComponent(encodedBookId); } catch (e) {}
+            const items = [];
+            if (Array.isArray(bucket)) {
+              bucket.forEach(r => {
+                const normalized = normalizeReviewFromRtdb(r);
+                if (normalized) items.push(normalized);
+              });
+            } else if (bucket && typeof bucket === 'object') {
+              Object.values(bucket).forEach(r => {
+                const normalized = normalizeReviewFromRtdb(r);
+                if (normalized) items.push(normalized);
+              });
+            }
+            items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            nextReviews[bookId] = items;
+          });
+        }
+        reviewsMap = nextReviews;
+        saveReviews();
+        refreshViewsAfterSync(true);
+      }, handleFbError);
+
+      fb.onValue('runebook/votes/counts', (snap) => {
+        const val = snap.val();
+        const nextCounts = {};
+        if (val && typeof val === 'object') {
+          Object.entries(val).forEach(([encodedBookId, count]) => {
+            let bookId = encodedBookId;
+            try { bookId = decodeURIComponent(encodedBookId); } catch (e) {}
+            nextCounts[bookId] = Math.max(0, Number(count) || 0);
+          });
+        }
+        voteState.counts = nextCounts;
+        saveVotes();
+        renderWeeklyVoteSection();
+        if (window.lucide) lucide.createIcons();
+      }, handleFbError);
+
+      fb.onValue('runebook/votes/choices', (snap) => {
+        const val = snap.val();
+        const nextChoices = {};
+        if (val && typeof val === 'object') {
+          Object.entries(val).forEach(([encodedNick, choice]) => {
+            let nickKey = encodedNick;
+            try { nickKey = decodeURIComponent(encodedNick); } catch (e) {}
+            if (typeof choice === 'string' && choice) {
+              nextChoices[nickKey] = choice;
+            }
+          });
+        }
+        voteChoicesMap = nextChoices;
+        fbChoicesLoaded = true;
+        if (isLoggedIn()) {
+          const myChoice = voteChoicesMap[currentUser.toLowerCase()];
+          voteState.userChoice = typeof myChoice === 'string' ? myChoice : '';
+          saveVotes();
+          renderWeeklyVoteSection();
+          if (window.lucide) lucide.createIcons();
+        }
+      }, handleFbError);
+    }
+
+    window.__initFirebaseSync = startFirebaseSync;
+
     // ==================== 별점 계산 헬퍼 ====================
     function getBookReviews(bookId) {
       const list = reviewsMap[bookId];
@@ -1339,6 +1825,7 @@
         const rec = users[key] || { nickname: currentUser, passwordHash: '' };
         users[key] = { ...rec, avatarImage: dataUrl };
         saveUsers();
+        fbSaveUser(key, users[key]);
         renderAuthHeader();
         renderMyPage();
         if (!document.getElementById('detail-modal').classList.contains('hidden') && activeBookId) {
@@ -1356,6 +1843,7 @@
       if (!users[key]) return;
       users[key] = { ...users[key], avatarImage: '' };
       saveUsers();
+      fbSaveUser(key, users[key]);
       renderAuthHeader();
       renderMyPage();
       if (!document.getElementById('detail-modal').classList.contains('hidden') && activeBookId) {
@@ -1483,6 +1971,8 @@
       if (window.lucide) {
         lucide.createIcons();
       }
+      appLoaded = true;
+      startFirebaseSync();
     }
 
     // ==================== 마이페이지 / 공개 프로필 ====================
@@ -2123,6 +2613,28 @@
         delete users[oldKey];
         users[newKey] = { ...record, nickname: newNick };
         saveUsers();
+        fbRun(fb => fb.update('runebook/users', {
+          [toRtdbKey(oldKey)]: null,
+          [toRtdbKey(newKey)]: cleanForRtdb(users[newKey])
+        }));
+      }
+
+      if (voteChoicesMap[oldKey]) {
+        const oldVoteChoice = voteChoicesMap[oldKey];
+        delete voteChoicesMap[oldKey];
+        voteChoicesMap[newKey] = oldVoteChoice;
+        fbRun(fb => fb.update('runebook/votes/choices', {
+          [toRtdbKey(oldKey)]: null,
+          [toRtdbKey(newKey)]: String(oldVoteChoice)
+        }));
+      }
+
+      if (voteChoicesMap[oldKey]) {
+        const oldVoteChoice = voteChoicesMap[oldKey];
+        delete voteChoicesMap[oldKey];
+        voteChoicesMap[newKey] = oldVoteChoice;
+        fbDeleteVoteChoice(oldKey);
+        fbSetVoteChoice(newKey, oldVoteChoice);
       }
 
       // 세션 및 조회 중인 프로필 닉네임 갱신
@@ -2135,6 +2647,7 @@
       userNovels.forEach(novel => {
         if (!novel.isSample && novel.author.toLowerCase() === oldKey) {
           novel.author = newNick;
+          fbSaveNovel(novel);
           updatedCount += 1;
         }
       });
@@ -2142,17 +2655,19 @@
 
       // 기존 닉네임으로 작성된 모든 댓글의 author 일괄 갱신
       let updatedComments = 0;
-      Object.values(reviewsMap).forEach(list => {
+      Object.entries(reviewsMap).forEach(([bookId, list]) => {
         if (!Array.isArray(list)) return;
         list.forEach(r => {
           if ((r.author || '').toLowerCase() === oldKey) {
             r.author = newNick;
+            fbUpdateReviewAuthor(bookId, r.id, newNick);
             updatedComments += 1;
           }
           if (Array.isArray(r.replies)) {
             r.replies.forEach(rep => {
               if ((rep.author || '').toLowerCase() === oldKey) {
                 rep.author = newNick;
+                fbUpdateReplyAuthor(bookId, r.id, rep.id, newNick);
                 updatedComments += 1;
               }
             });
@@ -2240,32 +2755,7 @@
       document.getElementById('auth-modal').classList.add('hidden');
       pendingAction = null;
     }
-
-    function switchAuthTab(mode) {
-      authMode = mode;
-      const loginTab = document.getElementById('auth-tab-login');
-      const signupTab = document.getElementById('auth-tab-signup');
-      const submitBtn = document.getElementById('auth-submit-btn');
-      document.getElementById('auth-error-msg').classList.add('hidden');
-
-      if (mode === 'login') {
-        loginTab.className = 'text-base font-bold pb-1.5 border-b-2 border-stone-900 text-stone-900 transition-colors';
-        signupTab.className = 'text-base font-bold pb-1.5 border-b-2 border-transparent text-stone-400 hover:text-stone-600 transition-colors';
-        submitBtn.textContent = '룬북 로그인하기';
-      } else {
-        signupTab.className = 'text-base font-bold pb-1.5 border-b-2 border-stone-900 text-stone-900 transition-colors';
-        loginTab.className = 'text-base font-bold pb-1.5 border-b-2 border-transparent text-stone-400 hover:text-stone-600 transition-colors';
-        submitBtn.textContent = '룬북 시작하기';
-      }
-    }
-
-    function showAuthError(msg) {
-      const el = document.getElementById('auth-error-msg');
-      el.textContent = msg;
-      el.classList.remove('hidden');
-    }
-
-    function handleAuthSubmit(e) {
+    async function handleAuthSubmit(e) {
       e.preventDefault();
       const rawNick = document.getElementById('auth-nickname').value;
       const nick = rawNick.trim();
@@ -2287,6 +2777,28 @@
       const key = nick.toLowerCase();
       const pwHash = hashPassword(pw);
 
+      // 앱을 연 직후 아직 전체 사용자 스냅샷이 오지 않았다면 Firebase에서 단건 조회
+      if (window.__runebookFb && !fbUsersLoaded) {
+        const submitBtn = document.getElementById('auth-submit-btn');
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const snap = await window.__runebookFb.get(`runebook/users/${toRtdbKey(key)}`);
+          const remoteUser = snap.val();
+          if (remoteUser && typeof remoteUser === 'object' && remoteUser.nickname) {
+            users[key] = {
+              nickname: String(remoteUser.nickname),
+              passwordHash: String(remoteUser.passwordHash || ''),
+              avatarImage: typeof remoteUser.avatarImage === 'string' ? remoteUser.avatarImage : ''
+            };
+            saveUsers();
+          }
+        } catch (err) {
+          handleFbError(err);
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      }
+
       if (authMode === 'signup') {
         if (users[key]) {
           showAuthError('이미 가입된 닉네임입니다. 로그인 탭을 이용해 주세요.');
@@ -2294,6 +2806,7 @@
         }
         users[key] = { nickname: nick, passwordHash: pwHash };
         saveUsers();
+        fbSaveUser(key, users[key]);
         currentUser = nick;
         saveSession();
         showToast(`환영합니다, ${currentUser} 님! 회원가입이 완료되었습니다.`);
@@ -2309,6 +2822,13 @@
         }
         currentUser = record.nickname;
         saveSession();
+        if (fbChoicesLoaded) {
+          voteState.userChoice = voteChoicesMap[key] || '';
+          saveVotes();
+        } else if (voteChoicesMap[key]) {
+          voteState.userChoice = voteChoicesMap[key];
+          saveVotes();
+        }
         showToast(`반갑습니다, ${currentUser} 님!`);
       }
 
@@ -2932,15 +3452,17 @@
         return;
       }
       if (!reviewsMap[bookId]) reviewsMap[bookId] = [];
-      reviewsMap[bookId].unshift({
+      const newReview = {
         id: 'rev-' + Date.now(),
         author: currentUser,
         rating: selectedReviewRating,
         text,
         replies: [],
         createdAt: Date.now()
-      });
+      };
+      reviewsMap[bookId].unshift(newReview);
       saveReviews();
+      fbSaveReview(bookId, newReview);
       selectedReviewRating = 5;
       renderLibrary();
       if (currentView === 'mypage') renderMyPage();
@@ -2986,6 +3508,7 @@
       target.text = nextText;
       target.updatedAt = Date.now();
       saveReviews();
+      fbUpdateReviewText(bookId, reviewId, target.text, target.updatedAt);
       openDetailModal(bookId);
       showToast('댓글이 수정되었습니다.');
     }
@@ -3020,6 +3543,7 @@
       targetReply.text = nextText;
       targetReply.updatedAt = Date.now();
       saveReviews();
+      fbUpdateReplyText(bookId, reviewId, replyId, targetReply.text, targetReply.updatedAt);
       openDetailModal(bookId);
       showToast('답글이 수정되었습니다.');
     }
@@ -3041,13 +3565,15 @@
       const target = list.find(r => r.id === reviewId);
       if (!target) return;
       if (!Array.isArray(target.replies)) target.replies = [];
-      target.replies.push({
+      const newReply = {
         id: 'rep-' + Date.now(),
         author: currentUser,
         text,
         createdAt: Date.now()
-      });
+      };
+      target.replies.push(newReply);
       saveReviews();
+      fbSaveReply(bookId, reviewId, newReply);
       openDetailModal(bookId);
       showToast('답글이 등록되었습니다!');
     }
@@ -3060,6 +3586,7 @@
         rep => !(rep.id === replyId && (rep.author || '').toLowerCase() === currentUser.toLowerCase())
       );
       saveReviews();
+      fbDeleteReply(bookId, reviewId, replyId);
       openDetailModal(bookId);
       showToast('답글이 삭제되었습니다.');
     }
@@ -3070,6 +3597,7 @@
         r => !(r.id === reviewId && (r.author || '').toLowerCase() === currentUser.toLowerCase())
       );
       saveReviews();
+      fbDeleteReview(bookId, reviewId);
       renderLibrary();
       if (currentView === 'mypage') renderMyPage();
       openDetailModal(bookId);
@@ -3469,21 +3997,27 @@
     // ==================== 내 소설 추가 / 회차 추가 / 삭제 ====================
     function openAddNovelModal() {
       if (!isLoggedIn()) return;
-      clearCoverDraft('new');
       document.getElementById('add-novel-author-text').textContent = `작가: ${currentUser}`;
+      document.getElementById('new-novel-title').value = '';
+      document.getElementById('new-novel-genre').value = '판타지';
+      document.getElementById('new-novel-summary').value = '';
+      document.getElementById('new-novel-prologue-title').value = '';
+      document.getElementById('new-novel-prologue').value = '';
+      document.getElementById('new-novel-ch-title').value = '1화. 시작하는 이야기';
+      document.getElementById('new-novel-content').value = '';
+      clearCoverDraft('new');
       document.getElementById('add-novel-modal').classList.remove('hidden');
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons();
     }
+
     function closeAddNovelModal() {
       document.getElementById('add-novel-modal').classList.add('hidden');
-      document.getElementById('add-novel-form').reset();
       clearCoverDraft('new');
     }
 
     function handleAddNovel(e) {
       e.preventDefault();
       if (!isLoggedIn()) {
-        closeAddNovelModal();
         openAuthModal('내 소설을 추가하려면 먼저 로그인하세요.', () => openAddNovelModal());
         return;
       }
@@ -3513,7 +4047,7 @@
         'from-sky-900 via-blue-800 to-slate-900'
       ];
 
-      userNovels.unshift({
+      const newNovel = {
         id: 'user-' + Date.now(),
         isSample: false,
         title,
@@ -3522,9 +4056,12 @@
         coverGradient: grads[Math.floor(Math.random() * grads.length)],
         coverImage: pendingNewCoverDataUrl || '',
         summary: summary || (paragraphs[0] || '').slice(0, 70),
-        chapters
-      });
+        chapters,
+        createdAt: Date.now()
+      };
+      userNovels.unshift(newNovel);
       saveNovels();
+      fbSaveNovel(newNovel);
       closeAddNovelModal();
       selectedGenre = '전체';
       renderGenreTabs();
@@ -3557,6 +4094,7 @@
       const paragraphs = raw.split(/\n+/).map(p => p.trim()).filter(Boolean);
       book.chapters.push({ title: chTitle, paragraphs });
       saveNovels();
+      fbSaveNovel(book);
       closeAddChapterModal();
       renderLibrary();
       if (currentView === 'mypage') renderMyPage();
@@ -3600,6 +4138,7 @@
       book.summary = summary;
       book.coverImage = pendingEditCoverDataUrl || '';
       saveNovels();
+      fbSaveNovel(book);
       closeEditNovelModal();
       renderLibrary();
       if (currentView === 'mypage') renderMyPage();
@@ -3645,6 +4184,7 @@
       book.chapters[chIdx].title = title;
       book.chapters[chIdx].paragraphs = raw.split(/\n+/).map(p => p.trim()).filter(Boolean);
       saveNovels();
+      fbSaveNovel(book);
       closeEditChapterModal();
       renderLibrary();
       if (currentView === 'mypage') renderMyPage();
@@ -3683,6 +4223,8 @@
         saveProgress();
         saveBookmarks();
         saveReviews();
+        fbDeleteNovel(bookId);
+        fbDeleteBookReviews(bookId);
         closeDetailModal();
         renderLibrary();
         if (currentView === 'mypage') renderMyPage();
@@ -3833,18 +4375,18 @@
                 : rank === 2
                   ? 'bg-stone-200 text-stone-900'
                   : rank === 3
-                    ? 'bg-amber-700/80 text-amber-100'
-                    : 'bg-white/10 text-amber-200';
+                    ? 'bg-amber-700 text-amber-50'
+                    : 'bg-white/10 text-amber-100';
               return `
                 <button
                   type="button"
                   onclick="openDetailModal('${item.book.id}')"
-                  class="text-left px-3 py-2 rounded-xl bg-black/25 hover:bg-black/35 border border-amber-300/15 flex items-center gap-2.5 transition-colors"
+                  class="flex items-center gap-2 p-2.5 rounded-xl bg-black/25 hover:bg-black/40 border border-amber-300/15 hover:border-amber-300/45 text-left transition-all"
                 >
-                  <span class="w-5 h-5 rounded-full ${badgeStyle} text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums">${rank}</span>
+                  <span class="w-6 h-6 rounded-lg ${badgeStyle} text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums">${rank}</span>
                   <div class="min-w-0 flex-1">
-                    <p class="text-xs font-bold text-amber-50 truncate">${escapeHtml(item.book.title)}</p>
-                    <p class="text-[10px] text-amber-200/65 tabular-nums">${item.count}표</p>
+                    <p class="text-[11px] font-bold text-amber-50 truncate leading-tight">${escapeHtml(item.book.title)}</p>
+                    <p class="text-[10px] text-amber-200/70 truncate tabular-nums">${escapeHtml(item.book.author)} · ${item.count}표</p>
                   </div>
                 </button>
               `;
@@ -3881,6 +4423,7 @@
         return;
       }
 
+      const prevChoice = voteState.userChoice;
       if (voteState.userChoice && voteState.userChoice !== bookId) {
         const prevId = voteState.userChoice;
         voteState.counts[prevId] = Math.max(0, (Number(voteState.counts[prevId]) || 0) - 1);
@@ -3892,6 +4435,17 @@
       pendingWeeklyVoteId = '';
       weeklyVoteDismissed = true;
       saveVotes();
+      if (prevChoice && prevChoice !== bookId) {
+        fbAdjustVoteCount(prevChoice, -1);
+      }
+      if (prevChoice !== bookId) {
+        fbAdjustVoteCount(bookId, 1);
+      }
+      if (isLoggedIn()) {
+        const uKey = currentUser.toLowerCase();
+        voteChoicesMap[uKey] = bookId;
+        fbSetVoteChoice(uKey, bookId);
+      }
       renderWeeklyVoteSection();
       lucide.createIcons();
       showToast(`'${book.title}' 투표가 제출되었습니다!`);
